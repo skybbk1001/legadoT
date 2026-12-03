@@ -16,13 +16,12 @@
 ```
 * jsLib
 
-  注入 JavaScript 到 Rhino JS 引擎中，支持两种格式，可实现[函数共用](https://github.com/gedoor/legado/wiki/JavaScript%E5%87%BD%E6%95%B0%E5%85%B1%E7%94%A8)
+  注入 JavaScript 到 Rhino JS 引擎中，支持两种格式，用于在本书源各规则阶段间复用公共函数：
 
-  `JavaScript Code` 直接填写JavaScript片段  
-  `{"example":"https://www.example.com/js/example.js", ...}` 自动复用已经下载的js文件
+  `JavaScript Code` 直接填写 JavaScript 片段  
+  `{"example":"https://www.example.com/js/example.js", ...}` 自动复用远程或已下载的 js 文件  
 
-  注意此处定义的函数可能会被多个线程同时调用，在函数里的全局变量内容将会共享使用，对其进行修改可能会出现竞争问题
-  函数内不可声明全局变量，函数外的全局变量不可再赋值，否则会抛出 `无法修改密封对象的属性` 异常
+  注意：同一书源并发请求时函数可能被多线程同时调用，请勿在函数内声明或修改共享全局变量（否则会竞争或抛出 `无法修改密封对象的属性` 异常）；公共函数内部如需访问 `java`/`source`，请通过 `this` 或显式传参传入。
 
 * 并发率
 
@@ -47,12 +46,11 @@
 
 * 页面方法与源方法
 
-  从应用打开的 v1 / v2 登录 UI 中，动态表单、按钮动作和最终登录脚本均可使用页面绑定的 `java.open(...)`，例如跳到搜索或已导入的订阅源；源数据和凭据方法继续通过 `source` 调用。页面跳转是异步的，依赖原 Activity 仍处于可交互状态，不能作为后台任务保证执行。详见 [JS 帮助](jsHelp.md) 的“交互回调与登录 UI 的页面跳转”。
+  从应用打开的 v1 / v2 登录 UI 中，动态表单、按钮动作和最终登录脚本均可使用页面绑定的 `java.open(...)`，例如跳到搜索或已导入的订阅源；源数据和凭据方法继续通过 `source` 调用。页面跳转是异步的，依赖原 Activity 仍处于可交互状态，不能作为后台任务保证执行。可通过辅助键盘 ❓ 或编辑页帮助打开「JS 帮助」查看“交互回调与登录 UI 的页面跳转”。
 
 * 登录UI
 
-  不使用内置 WebView 登录网站时，用 `登录URL` 规则实现登录逻辑，可用 `登录检查JS` 检查登录结果  
-  版本20221113重要更改：按钮支持调用 `登录URL` 规则里面的函数，必须实现 `login` 函数
+  不使用内置 WebView 登录网站时，用 `登录URL` 规则实现登录逻辑，可用 `登录检查JS` 检查登录结果；按钮支持调用 `登录URL` 规则里面的函数，且需要实现 `login` 函数。
 
 ```
 规则填写示范
@@ -319,7 +317,7 @@ let options = {
 * 图片解密
 
   适用于图片需要二次解密的情况，直接填写JavaScript，返回解密后的`ByteArray`  
-  部分变量说明：java（仅支持[js扩展类](https://github.com/gedoor/legado/blob/master/app/src/main/java/io/legado/app/help/JsExtensions.kt)），result为待解密图片的`ByteArray`，src为图片链接
+  部分变量说明：java（仅支持[js扩展类](https://github.com/skybbk1001/legadoT/blob/master/shared/src/commonMain/kotlin/io/legado/app/help/JsExtensions.kt)），result为待解密图片的`ByteArray`，src为图片链接
 
 ```js
 java.createSymmetricCrypto("AES/CBC/PKCS5Padding", key, iv).decrypt(result)

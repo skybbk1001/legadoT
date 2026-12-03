@@ -1,196 +1,76 @@
-# [English](English.md) [中文](README.md)
-
-[![icon_android](https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/icon_android.png)](https://play.google.com/store/apps/details?id=io.legado.play.release)
-<a href="https://jb.gg/OpenSourceSupport" target="_blank">
-<img width="24" height="24" src="https://resources.jetbrains.com/storage/products/company/brand/logos/jb_beam.svg?_gl=1*135yekd*_ga*OTY4Mjg4NDYzLjE2Mzk0NTE3MzQ.*_ga_9J976DJZ68*MTY2OTE2MzM5Ny4xMy4wLjE2NjkxNjMzOTcuNjAuMC4w&_ga=2.257292110.451256242.1669085120-968288463.1639451734" alt="idea"/>
-</a>
+# [English](English.md) | [中文](README.md)
 
 <div align="center">
-<img width="125" height="125" src="https://github.com/gedoor/legado/raw/master/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="legado"/>  
-  
-Legado / 开源阅读
+<img width="125" height="125" src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="LegadoT"/>
+
+**阅读T / LegadoT**
 <br>
-<a href="https://gedoor.github.io" target="_blank">gedoor.github.io</a> / <a href="https://www.legado.top/" target="_blank">legado.top</a>
-<br>
-Legado is a free and open source novel reader for Android.
+基于开源阅读（[gedoor/legado](https://github.com/gedoor/legado)）的 Android 增强分支
 </div>
 
-> 本仓库为 **阅读T**（Legado 增强分支）：在 Legado 基础上扩展定时任务、JS 书源、内置 MCP 服务等能力，详见下方 [阅读T增强特性](#阅读t增强特性)。
+> 本仓库为 **阅读T（LegadoT）**：在经典开源阅读基础上扩展 JS 书源、内置 MCP 服务、定时任务、Material Design 3 主题、高亮/段评/听书增强等能力。
 >
-> [测试版下载](https://github.com/skybbk1001/legadoT/releases/tag/beta) · [本版更新说明](<CHANGELOG.md>) · [完整更新历史](<app/src/main/assets/updateLog.md>) · [API / MCP 使用说明](<api.md>) · [贡献与提交规范](<CONTRIBUTING.md>)
+> [版本下载](https://github.com/skybbk1001/legadoT/releases) · [测试版下载](https://github.com/skybbk1001/legadoT/releases/tag/beta) · [更新说明](CHANGELOG.md) · [完整更新历史](app/src/main/assets/updateLog.md) · [使用帮助](app/src/main/assets/web/help/md/appHelp.md) · [JS 书源规范](app/src/main/assets/web/help/md/jsSourceHelp.md) · [API / MCP 文档](api.md) · [贡献指南](CONTRIBUTING.md)
 >
-> **升级前请先备份。** 本轮测试版数据库由 93 升级到 94，首次启动自动迁移；迁移后的应用数据不支持直接交给旧版读取，如需回退，请使用升级前备份。
+> ⚠️ **升级或切换分支前请务必先备份数据**，以免数据库迁移或版本变动导致本地数据无法回退。
 
-[![](https://img.shields.io/badge/-Contents:-696969.svg)](#contents) [![](https://img.shields.io/badge/-Function-F5F5F5.svg)](#Function-主要功能-) [![](https://img.shields.io/badge/-Community-F5F5F5.svg)](#Community-交流社区-) [![](https://img.shields.io/badge/-API-F5F5F5.svg)](#API-) [![](https://img.shields.io/badge/-Other-F5F5F5.svg)](#Other-其他-) [![](https://img.shields.io/badge/-Grateful-F5F5F5.svg)](#Grateful-感谢-) [![](https://img.shields.io/badge/-Interface-F5F5F5.svg)](#Interface-界面-)
+> 新用户提醒：阅读T 仅作为内容解析与阅读工具，**本身不内置任何书籍或书源**，使用前需自行导入书源、订阅源或添加本地电子书（详见 [使用帮助](app/src/main/assets/web/help/md/appHelp.md)）。
 
-> 新用户？
->
-> 软件不提供内容，需要您自己手动添加，例如导入书源等。
-> 看看 [官方帮助文档](https://www.yuque.com/legado/wiki)，也许里面就有你要的答案。
+## 主要功能
 
-# Function-主要功能 [![](https://img.shields.io/badge/-Function-F5F5F5.svg)](#Function-主要功能-)
+1. **自定义书源与订阅**：支持声明式规则（CSS / XPath / JSONPath / 正则 / JS）与 JS 书源，自定义搜索、发现与网页订阅。
+2. **多形态书架**：列表书架与网格书架自由切换，支持分组与更新提醒。
+3. **本地电子书阅读**：支持 **TXT**、**EPUB**、**UMD**、**PDF**、**MOBI**、**AZW3**、**AZW** 本地导入、目录规则识别与 WebDAV 书籍同步。
+4. **高度可定制阅读体验**：自定义字体（TTF/OTF）、配色主题、行距/段距/边距、简繁转换、替换净化与多种翻页动画（覆盖、仿真、滑动、滚动等）。
+5. **纯洁无广告**：开源免费，本地优先，支持本地及 WebDAV 云备份。
 
-[English](English.md)
+## 阅读T 增强特性
 
-<details><summary>中文</summary>
-1.自定义书源，自己设置规则，抓取网页数据，规则简单易懂，软件内有规则说明。<br>
-2.列表书架，网格书架自由切换。<br>
-3.书源规则支持搜索及发现，所有找书看书功能全部自定义，找书更方便。<br>
-4.订阅内容,可以订阅想看的任何内容,看你想看<br>
-5.支持替换净化，去除广告替换内容很方便。<br>
-6.支持本地TXT、EPUB阅读，手动浏览，智能扫描。<br>
-7.支持高度自定义阅读界面，切换字体、颜色、背景、行距、段距、加粗、简繁转换等。<br>
-8.支持多种翻页模式，覆盖、仿真、滑动、滚动等。<br>
-9.软件开源，持续优化，无广告。
-</details>
+### 书源生态与登录
+* **JS 书源**：使用单个 `.js` 脚本提供 `search` / `getChapters` / `getContent` 等函数，支持发现、登录、文件源与段评；配套 CodeMirror 编辑器、单文件 `.js` 导出分享及专属规范文档（[JS 书源规范](app/src/main/assets/web/help/md/jsSourceHelp.md)）。
+* **JS 引擎升级**：内置 `htmlunit-core-js`（支持 `let`/`const`、箭头函数、模板字符串、解构、剩余参数等 ES6+ 语法）与 `CryptoJS`；书源加密兼容层改用 Android/JDK 原生加密 API。
+* **登录 UI v2 与代理网页登录**：支持状态循环、倒计时、下拉选择、toggle 开关及清除凭据；支持独立进程代理网页登录与代理认证。
+* **书源网页会话与回调事件**：可信书源网页会话支持访问全局缓存、书源数据与登录凭据；`callBackJs` 可监听 17 种用户交互事件并执行自定义 JS。
+* **规则与 RSS 增强**：URL 参数支持 `timeout` / `followRedirects` / `resolveIp`，`java.get/post/head` 支持 JSON 字符串请求头；新增 `java.showBrowser` / `copyText` / `singleFlight` / `lock` / `tick`；支持 RSS 远程搜索、单对象导入及 `java.open("sort", ...)`。
 
-#### 阅读T增强特性
+### 内置 MCP 服务与自动化
+* **内置 MCP 服务**：提供 Streamable HTTP（`/mcp`，默认端口 `1236`）与 Bearer Token 鉴权，共注册 **29 个工具**，AI 助手可直连 App 管理书源、调试/校验、查看日志与 Cookie、操作发现容器卡片、定时任务及在线朗读引擎，并读取内置帮助资源（[MCP 服务文档](app/src/main/assets/web/help/md/mcpHelp.md)）。
+* **定时任务（AutoTask）**：Cron 表达式驱动 JS 脚本执行 `refreshToc` / `notify`，支持配置任务并发数、独立 Cookie 隔离、WebView Profile、持久诊断日志与 Android 15+ 后台唤醒恢复。
 
-书源生态
+### 视觉与主题
+* **Material Design 3 界面重做**：主书架、详情页、音频页、阅读器菜单全面焕新。
+* **主题与沉浸式**：内置 15 套预设主题，支持 Android 12+ 动态取色、日夜双联自定义配色及沉浸式操作栏。
+* **容器化发现页**：卡片流 + 缓存优先加载，支持换一批、多分组筛选、批量管理，同时保留可选旧版发现页开关。
 
-- JS 书源：单个脚本提供 search/getChapters/getContent 等函数，支持发现、登录和段评，配套 CodeMirror 编辑器及 `.js` 导出分享
-- 登录 UI v2：支持状态循环、倒计时、下拉选择、清除登录信息等动态多步表单，以及 toggle 登录开关
-- 书源网页会话桥接：与书源关联的网页会话可访问全局缓存、书源数据和登录凭据；仅应由可信书源打开
-- 内置 MCP 服务：提供 Bearer Token 鉴权和 29 个工具，AI 助手可直连 App 管理书源、定时任务、朗读引擎与发现卡片，支持跨书源批量添加发现卡片；[使用说明](<api.md>)
-- JS 引擎：Rhino 更换为 htmlunit-core-js（现 5.3.0），支持 let/const、箭头函数、模板字符串、解构、剩余参数等 ES6+ 语法
-- 内置 `CryptoJS` 供书源脚本使用；项目自身的书源加密兼容层改用 Android/JDK 原生加密 API
-- 书源回调事件系统(callBackJs)：书源可监听17种用户操作事件并执行自定义JS
-- 规则能力增强：URL 参数支持 `timeout`/`followRedirects`/`resolveIp`，java.get/post/head 新增 JSON 字符串请求头重载
-- 新增 java.showBrowser/copyText/singleFlight/lock/tick 等方法
+### 阅读、段评与听书
+* **高亮与自定义选字菜单**：选中文字高亮与正则/关键词高亮规则，5 种背景形态 + 阴影发光；选字浮动条支持自定义排序与分组。
+* **段评与 Nostr 段评**：支持书源原生段评与自定义 SVG 段评图标库；可选 Nostr 段落评论（支持 NIP-46 远程 / NIP-55 本机签名器、点赞与嵌套回复、最热/最新排序、草稿保存与重发）。
+* **阅读体验细节**：支持图片 URL 内联 `style`（`TEXT`/`FULL`/`SINGLE`/`DEFAULT` 及宽高）、页眉页脚自定义模板与填充式电量图标、目录分卷折叠与瞬时倒序切换、阅读记录保存作者/封面快照并按 URL 区分同名书。
+* **听书增强**：媒体会话上下集切章、按书籍独立记忆倍速（含 `0.5x`～`3x` 预设）与跳过片头片尾、翻页不打断朗读与悬浮胶囊回位、按集数定时停止、有声书本地缓存与 HttpTTS `jsLib`/CookieJar。
 
-定时任务
+### 导出、分享与调试
+* **安全缓存导出**：导出 TXT / EPUB / PDF 时按字符类别清洗书名、作者与章节目录中的非法符号（可视符号转全角、控制符清理、保留名与 UTF-8 字节截断防护），自动转义 WebDAV 上传路径。
+* **口令分享与备份**：书源、订阅源、替换规则、目录规则、字典规则、朗读引擎、定时任务与底栏图集均可导出/生成口令分享；备份涵盖定时任务、Nostr 账号、封面与阅读背景图。
+* **开发调试与文档**：应用内 HTTP 请求日志与分类彩条日志面板；WebView 代码编辑器支持补全、语法检查、格式化与 cURL 转换；全套应用内帮助文档支持全文搜索与两级目录抽屉。
 
-- cron 表达式驱动 JS 脚本执行，支持 refreshToc / notify 动作
-- 书籍详情/书架管理支持书籍的自动检测更新并缓存（自动创建定时任务）
+## API 与导入协议
 
-视觉与主题
+* 阅读T 对外提供三类接口：**Web API**、**Content Provider** 与 **MCP 服务**，详见 [API / MCP 文档](api.md)。
+* 支持通过 URL Scheme 一键唤起导入，格式：`legado://import/{path}?src={url}`
+  * 支持的 `path`：`bookSource`（书源）、`rssSource`（订阅源）、`replaceRule`（替换规则）、`textTocRule`（本地 TXT 目录规则）、`httpTTS`（在线朗读引擎）、`theme`（主题）、`readConfig`（阅读排版）、`dictRule`（字典规则）、[addToBookshelf](app/src/main/java/io/legado/app/ui/association/AddToBookshelfDialog.kt)（添加到书架）。
 
-- Material Design 3 全面焕新：组件圆角化色彩化，详情页/音频页/主书架/阅读器菜单四大界面重做
-- 内置15套预设主题（中式意象+明快风格），支持壁纸动态取色跟随(Android 12+)
-- 自定义配色：日夜双联预览，四色日夜分别调整
-- 沉浸式操作栏开关，开启后顶栏和底栏透明并沉浸
-- 发现页容器化：容器卡片流+缓存优先加载，支持换一批、多分组筛选、管理页批量操作
-- 可选旧版发现页：在“设置 → 其它设置 → 使用旧版发现页”开启，按书源展开分类，默认保留新版卡片页
+## 社区与相关文档
 
-阅读体验
+* **声明与协议**：[免责声明](app/src/main/assets/disclaimer.md) · [隐私声明](app/src/main/assets/privacyPolicy.md) · [开源协议（GPLv3）](LICENSE)
+* **项目文档**：[应用内使用帮助](app/src/main/assets/web/help/md/appHelp.md) · [MCP 服务文档](app/src/main/assets/web/help/md/mcpHelp.md) · [JS 书源规范](app/src/main/assets/web/help/md/jsSourceHelp.md) · [书源规则说明](app/src/main/assets/web/help/md/ruleHelp.md) · [JS 扩展 API](app/src/main/assets/web/help/md/jsHelp.md)
+* **上游社区与生态参考**：[gedoor/legado](https://github.com/gedoor/legado) · [书源规则教程](https://mgz0227.github.io/The-tutorial-of-Legado/) · [Telegram 群组](https://t.me/yueduguanfang) · [Discord](https://discord.gg/VtUfRyzRXn)
 
-- 高亮功能：选中文字高亮、高亮规则（正则/关键词），5种背景形态+阴影发光效果，可组合样式与自定义字体
-- 图片 URL 内联 style 选项：`TEXT`/`FULL`/`SINGLE`/`DEFAULT` 及 width/height CSS 尺寸，支持单图独立控制排版样式与尺寸
-- 详情页整页连续内容面板：简介折叠展开、tags多行显示、目录倒序瞬时切换
-- 页眉页脚支持自定义模板与填充式电量图标
-- 目录分卷支持展开/折叠，更好的层级展示
-- 原生段评支持，支持自定义段评图标
-- 选择文本菜单支持自定义展示
-- 阅读记录显示作者与封面快照，按书籍 URL 区分同名书；兼容旧记录迁移与备份幂等合并
-- Nostr 段评：支持 NIP-46 远程 / NIP-55 本机签名器、点赞与嵌套回复、最热/最新排序，以及发送进度、草稿保存与重发
+## 致谢（核心开源依赖）
 
-听书增强
-
-- 媒体会话支持上下集切换，按书记忆倍速与播放模式，听书时长计入阅读记录
-- 音频页“播放速度”菜单提供 0.5 / 0.75 / 1 / 1.25 / 1.5 / 2 / 3 倍预设，保留 ±0.1 倍微调
-- 翻页不打断朗读，朗读悬浮胶囊快捷回位/从此处朗读
-- 片头/片尾自动跳过，支持本书与全局配置
-- 有声书缓存增强：缓存音频到本地、自定义缓存目录、清除缓存并重新解析
-- 听书/朗读支持按集数停止，听书面板快捷切换朗读引擎
-
-分享与备份
-
-- 口令分享：书源/订阅源/替换规则/朗读引擎/定时任务等可生成文本口令，剪贴板自动识别导入
-- 恢复去重不再报错，备份支持书架封面和阅读背景图
-- 底栏图集支持导入/编辑/导出/分享
-
-调试/开发
-
-- HTTP请求日志：设置中开启后可在日志查看请求概况，点击查看完整请求/响应详情
-- 日志面板重构：贴底高面板、类别色条、过滤与实时刷新、一键导出分享
-- 启动自动检查更新（GitHub 回退链），弹窗显示包大小/日期，可忽略版本
-- 帮助文档升级：全文搜索、两级章节目录、目录抽屉过滤；定时任务文档
-
-编辑器
-
-- WebView代码编辑器：支持自动补全、语法检查、格式化、CURL转阅读链接等
-- 原版代码编辑器增加快速定位导航栏
-- 辅助按键浮窗支持按显示行数装配
-
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-orange.svg" alt="#" align="right">
-</a>
-
-# Community-交流社区 [![](https://img.shields.io/badge/-Community-F5F5F5.svg)](#Community-交流社区-)
-
-#### Telegram
-
-[![Telegram-group](https://img.shields.io/badge/Telegram-%E7%BE%A4%E7%BB%84-blue)](https://t.me/yueduguanfang) [![Telegram-channel](https://img.shields.io/badge/Telegram-%E9%A2%91%E9%81%93-blue)](https://t.me/legado_channels)
-
-#### Discord
-
-[![Discord](https://img.shields.io/discord/560731361414086666?color=%235865f2&label=Discord)](https://discord.gg/VtUfRyzRXn)
-
-#### Other
-
-https://www.yuque.com/legado/wiki/community
-
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-orange.svg" alt="#" align="right">
-</a>
-
-# API [![](https://img.shields.io/badge/-API-F5F5F5.svg)](#API-)
-
-- 阅读3.0 提供了2种方式的API：`Web方式`和`Content Provider方式`。您可以在[这里](api.md)根据需要自行调用。
-- 可通过url唤起阅读进行一键导入,url格式: legado://import/{path}?src={url}
-- path类型: bookSource,rssSource,replaceRule,textTocRule,httpTTS,theme,readConfig,dictRule,[addToBookshelf](/app/src/main/java/io/legado/app/ui/association/AddToBookshelfDialog.kt)
-- path类型解释: 书源,订阅源,替换规则,本地txt小说目录规则,在线朗读引擎,主题,阅读排版,添加到书架
-
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-orange.svg" alt="#" align="right">
-</a>
-
-# Other-其他 [![](https://img.shields.io/badge/-Other-F5F5F5.svg)](#Other-其他-)
-
-##### 免责声明
-
-https://gedoor.github.io/Disclaimer
-
-##### 阅读3.0
-
-- [下载发布](https://github.com/skybbk1001/legadoT/releases)
-- [书源规则](https://mgz0227.github.io/The-tutorial-of-Legado/)
-- [更新日志](app/src/main/assets/updateLog.md)
-- [帮助文档](app/src/main/assets/web/help/md/appHelp.md)
-- [web端书架](https://github.com/gedoor/legado_web_bookshelf)
-- [web端源编辑](https://github.com/gedoor/legado_web_source_editor)
-
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-orange.svg" alt="#" align="right">
-</a>
-
-# Grateful-感谢 [![](https://img.shields.io/badge/-Grateful-F5F5F5.svg)](#Grateful-感谢-)
-
-> - org.jsoup:jsoup
-> - cn.wanghaomiao:JsoupXpath
-> - com.jayway.jsonpath:json-path
-> - com.github.gedoor:rhino-android
-> - com.squareup.okhttp3:okhttp
-> - com.github.bumptech.glide:glide
-> - org.nanohttpd:nanohttpd
-> - org.nanohttpd:nanohttpd-websocket
-> - cn.bingoogolapple:bga-qrcode-zxing
-> - org.apache.commons:commons-text
-> - io.noties.markwon:core
-> - io.noties.markwon:image-glide
-> - com.hankcs:hanlp
-> - com.positiondev.epublib:epublib-core
->   <a href="#readme">
-
-    <img src="https://img.shields.io/badge/-返回顶部-orange.svg" alt="#" align="right">
-
-</a>
-
-# Interface-界面 [![](https://img.shields.io/badge/-Interface-F5F5F5.svg)](#Interface-界面-)
-
-<img src="https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/%E9%98%85%E8%AF%BB%E7%AE%80%E4%BB%8B1.jpg" width="270"><img src="https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/%E9%98%85%E8%AF%BB%E7%AE%80%E4%BB%8B2.jpg" width="270"><img src="https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/%E9%98%85%E8%AF%BB%E7%AE%80%E4%BB%8B3.jpg" width="270">
-<img src="https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/%E9%98%85%E8%AF%BB%E7%AE%80%E4%BB%8B4.jpg" width="270"><img src="https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/%E9%98%85%E8%AF%BB%E7%AE%80%E4%BB%8B5.jpg" width="270"><img src="https://github.com/gedoor/gedoor.github.io/blob/master/static/img/legado/%E9%98%85%E8%AF%BB%E7%AE%80%E4%BB%8B6.jpg" width="270">
-
-<a href="#readme">
-    <img src="https://img.shields.io/badge/-返回顶部-orange.svg" alt="#" align="right">
-</a>
+* `org.jsoup:jsoup` / `cn.wanghaomiao:JsoupXpath` / `com.jayway.jsonpath:json-path`
+* `htmlunit-core-js`（ES6+ Rhino 运行时）
+* `com.squareup.okhttp3:okhttp` / `io.ktor:*` / `io.modelcontextprotocol:kotlin-sdk`
+* `androidx.media3:media3-exoplayer` / `com.github.bumptech.glide:glide`
+* `org.nanohttpd:nanohttpd` / `org.nanohttpd:nanohttpd-websocket`
+* `io.noties.markwon:core` / `io.noties.markwon:image-glide`
+* `com.hankcs:hanlp` / `com.positiondev.epublib:epublib-core` / `com.github.jenly1314:zxing-lite`

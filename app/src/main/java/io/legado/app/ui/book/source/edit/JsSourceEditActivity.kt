@@ -249,7 +249,7 @@ class JsSourceEditActivity : BaseActivity<ActivityJsSourceEditBinding>(),
             R.id.menu_copy_source -> withEditorText { sendToClip(it) }
             R.id.menu_paste_source -> getClipText()?.let { setEditorText(it) }
             R.id.menu_share_js -> shareJsFile()
-            R.id.menu_help -> showHelp("jsHelp")
+            R.id.menu_help -> showHelp("jsSourceHelp")
         }
         return super.onCompatOptionsItemSelected(item)
     }

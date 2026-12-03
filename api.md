@@ -9,7 +9,7 @@
 ### Web
 
 以下说明假设您的操作在本机进行，且开放端口为1234。  
-如果您要从远程计算机访问[阅读]()，请将`127.0.0.1`替换成手机IP。
+如果您要从远程计算机访问阅读，请将`127.0.0.1`替换成手机IP。
 
 #### 插入单个书源
 
@@ -32,7 +32,7 @@ URL = http://127.0.0.1:1234/saveRssSources
 Method = POST
 ```
 
-#### 插入JS单文件书源
+#### 插入 JS 书源
 
 请求BODY为JS源脚本原文。
 App 侧执行与导入相同的校验与元数据提取，返回落库后的完整书源；
@@ -111,7 +111,7 @@ Method = GET
 #### 替换规则管理
 
 请求BODY内容为`JSON`字符串，  
-替换规则参考[这个文件](/app/src/main/java/io/legado/app/data/entities/ReplaceRule.kt)。
+替换规则参考[这个文件](/shared/src/commonMain/kotlin/io/legado/app/data/entities/ReplaceRule.kt)。
 
 ##### 删除
 
@@ -151,7 +151,7 @@ Message = { key: [String] }
 #### 插入书籍
 
 请求BODY内容为`JSON`字符串，  
-格式参考[这个文件](/app/src/main/java/io/legado/app/data/entities/Book.kt)。
+格式参考[这个文件](/shared/src/commonMain/kotlin/io/legado/app/data/entities/Book.kt)。
 
 ```
 URL = http://127.0.0.1:1234/saveBook
@@ -209,7 +209,7 @@ Method = GET
 #### 保存书籍进度
 
 请求BODY内容为`JSON`字符串，  
-格式参考[这个文件](/app/src/main/java/io/legado/app/data/entities/BookProgress.kt)。
+格式参考[这个文件](/shared/src/commonMain/kotlin/io/legado/app/data/entities/BookProgress.kt)。
 
 ```
 URL = http://127.0.0.1:1234/saveBookProgress
@@ -219,7 +219,7 @@ Method = POST
 ### [Content Provider](/app/src/main/java/io/legado/app/api/ReaderProvider.kt)
 
 - 需声明`io.legado.READ_WRITE`权限
-- `providerHost`为`包名.readerProvider`, 如`io.legado.app.release.readerProvider`,不同包的地址不同,防止冲突安装失败
+- `providerHost`为`包名.readerProvider`, 如`io.legado.app.releaseT.readerProvider`,不同包的地址不同,防止冲突安装失败
 - 以下出现的`providerHost`请自行替换
 
 #### 插入单个书源or订阅源
@@ -257,7 +257,7 @@ Method = query
 
 #### 获取所有书源or订阅源
 
-获取APP内的所有订阅源。  
+获取 App 内的所有书源或订阅源。  
 用`Cursor.getString(0)`取出返回结果。
 
 ```
@@ -280,7 +280,7 @@ Method = delete
 #### 插入书籍
 
 创建`Key="json"`的`ContentValues`，内容为`JSON`字符串，  
-格式参考[这个文件](/app/src/main/java/io/legado/app/data/entities/Book.kt)。
+格式参考[这个文件](/shared/src/commonMain/kotlin/io/legado/app/data/entities/Book.kt)。
 
 ```
 URL = content://providerHost/book/insert
@@ -344,6 +344,10 @@ claude mcp add legado --scope user --transport http --header "Authorization: Bea
 - 发现容器:list_explore_containers / add_explore_container / add_explore_containers / update_explore_container / delete_explore_container
 
 与「Web 服务」相互独立;工具直调 App 内部,Web 服务关闭时全部可用。本次发现容器管理复用 `/mcp` 工具调用,没有新增独立的 HTTP 或 WebSocket 端点。
+
+### 内置帮助资源
+
+MCP 同时将应用内帮助文档暴露为只读 Resource（`legado://help/<name>`），例如 `legado://help/mcpHelp`、`legado://help/jsSourceHelp`、`legado://help/jsHelp`、`legado://help/ruleHelp`。完整使用说明另见 [MCP 服务文档](app/src/main/assets/web/help/md/mcpHelp.md)。
 
 ### 发现容器工具
 

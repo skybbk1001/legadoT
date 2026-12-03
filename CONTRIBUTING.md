@@ -51,3 +51,18 @@ ci: 校验提交信息格式
 描述可以使用中文；issue 或 PR 编号可以放在末尾，例如 `#58`。历史提交不会被自动改写，规范从新提交开始生效。
 
 Pull Request 的 CI 只校验该 PR 相对目标分支新增的提交（`base.sha..head.sha`）。如果功能分支中保留了规范启用前的旧格式提交，需要在合并前压缩或改写这些提交；目标分支已有的历史提交不会因此被重新检查。
+
+## 本地验证与 CI
+
+提交前建议在本地完成以下检查（[CI 流水线](.github/workflows/ci.yml) 会对 `master` 的推送与 Pull Request 自动执行同类检查）：
+
+```bash
+# 1. 运行 Android JVM 单元测试（包含文档契约、书源 JS、导出清洗等测试）
+./gradlew :app:testAppDebugUnitTest
+
+# 2. 运行 R8 反射契约单测与阅读记录迁移 SQL 验证
+python3 -m unittest discover -s .github/scripts -p 'test_check_r8_mapping.py'
+python3 .github/scripts/check_read_records.py
+```
+
+此外，[Commit Message 校验](.github/workflows/commitlint.yml) 会在 PR 上检查提交标题是否符合 Conventional Commits；仅修改文档或 Web 前端时，`ci.yml` 会按路径规则跳过冗余的 Android 构建，[Build Web](.github/workflows/web.yml) 负责前端资源构建。
