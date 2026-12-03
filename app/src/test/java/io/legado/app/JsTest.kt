@@ -552,9 +552,9 @@ class JsTest {
     }
 
     /**
-     * ES6 兼容性边界探针(2026-07-17 随引擎 5.3.0-legado.1 重定界),书源 skill 的兼容表
-     * 依据(legado-source-skill/references/js-api.md)。引擎(htmlunit-core-js)升级后
-     * 若本测试翻红,说明支持边界变了,同步更新兼容表。
+     * ES6 兼容性边界探针(2026-07-17 随引擎 5.3.0-legado.1 重定界),对应应用内帮助文档
+     * (`jsSourceHelp.md`) 及独立仓库 `skybbk1001/legado-source-skill` 的兼容边界说明。
+     * 引擎(htmlunit-core-js)升级后若本测试翻红,说明支持边界变了,需同步更新文档。
      */
     @Test
     fun es6CompatBoundary() {
@@ -696,8 +696,8 @@ class JsTest {
     }
 
     /**
-     * Java 互操作字符串边界探针(2026-07-17 实测锚定),书源 skill 归一化条目的依据
-     * (legado-source-skill/references/js-source-format.md、js-api.md)。
+     * Java 互操作字符串边界探针(2026-07-17 实测锚定),对应应用内帮助文档
+     * (`jsSourceHelp.md`) 及独立仓库 `skybbk1001/legado-source-skill` 的字符串归一化条目。
      * 裸绑定字符串(result/key/baseUrl)即 Rhino 原生 string,JS 方法全量可用;
      * 经 Java 对象成员访问取得的字符串(实体属性、Jsoup text()/attr()、java.* 返回值)
      * 是 WrapFactory 包装对象:同名 Java 方法优先分派,未被遮蔽的名字回落

@@ -34,7 +34,7 @@
 * **规则与 RSS 增强**：URL 参数支持 `timeout` / `followRedirects` / `resolveIp`，`java.get/post/head` 支持 JSON 字符串请求头；新增 `java.showBrowser` / `copyText` / `singleFlight` / `lock` / `tick`；支持 RSS 远程搜索、单对象导入及 `java.open("sort", ...)`。
 
 ### 内置 MCP 服务与自动化
-* **内置 MCP 服务**：提供 Streamable HTTP（`/mcp`，默认端口 `1236`）与 Bearer Token 鉴权，共注册 **29 个工具**，AI 助手可直连 App 管理书源、调试/校验、查看日志与 Cookie、操作发现容器卡片、定时任务及在线朗读引擎，并读取内置帮助资源（[MCP 服务文档](app/src/main/assets/web/help/md/mcpHelp.md)）。
+* **内置 MCP 服务**：提供 Streamable HTTP（`/mcp`，默认端口 `1236`）与 Bearer Token 鉴权，共注册 **29 个工具**，AI 助手可直连 App 管理书源、调试/校验、查看日志与 Cookie、操作发现容器卡片、定时任务及在线朗读引擎，并读取内置帮助资源（[MCP 服务文档](app/src/main/assets/web/help/md/mcpHelp.md)）；配合独立的 [legado-source-skill](https://github.com/skybbk1001/legado-source-skill) 可获得网页抓包、APK 逆向、反爬排查与离线校验工作流。
 * **定时任务（AutoTask）**：Cron 表达式驱动 JS 脚本执行 `refreshToc` / `notify`，支持配置任务并发数、独立 Cookie 隔离、WebView Profile、持久诊断日志与 Android 15+ 后台唤醒恢复。
 
 ### 视觉与主题
@@ -62,7 +62,7 @@
 ## 社区与相关文档
 
 * **声明与协议**：[免责声明](app/src/main/assets/disclaimer.md) · [隐私声明](app/src/main/assets/privacyPolicy.md) · [开源协议（GPLv3）](LICENSE)
-* **项目文档**：[应用内使用帮助](app/src/main/assets/web/help/md/appHelp.md) · [MCP 服务文档](app/src/main/assets/web/help/md/mcpHelp.md) · [JS 书源规范](app/src/main/assets/web/help/md/jsSourceHelp.md) · [书源规则说明](app/src/main/assets/web/help/md/ruleHelp.md) · [JS 扩展 API](app/src/main/assets/web/help/md/jsHelp.md)
+* **项目文档**：[应用内使用帮助](app/src/main/assets/web/help/md/appHelp.md) · [MCP 服务文档](app/src/main/assets/web/help/md/mcpHelp.md) · [JS 书源规范](app/src/main/assets/web/help/md/jsSourceHelp.md) · [书源规则说明](app/src/main/assets/web/help/md/ruleHelp.md) · [JS 扩展 API](app/src/main/assets/web/help/md/jsHelp.md) · [AI 写源 Skill](https://github.com/skybbk1001/legado-source-skill)
 * **上游社区与生态参考**：[gedoor/legado](https://github.com/gedoor/legado) · [书源规则教程](https://mgz0227.github.io/The-tutorial-of-Legado/) · [Telegram 群组](https://t.me/yueduguanfang) · [Discord](https://discord.gg/VtUfRyzRXn)
 
 ## 致谢（核心开源依赖）

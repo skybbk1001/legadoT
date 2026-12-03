@@ -142,3 +142,5 @@ legado://help/<文档名>
 ```
 
 例如 `legado://help/jsSourceHelp`、`legado://help/jsHelp`、`legado://help/ruleHelp`、`legado://help/autoTaskHelp`、`legado://help/httpTTSHelp`、`legado://help/mcpHelp`。
+
+> 配套 AI 技能：如需网页抓包、APK 逆向、反爬分级与离线静态校验等系统化写源工作流，可额外安装独立仓库 [legado-source-skill](https://github.com/skybbk1001/legado-source-skill) 与本 MCP 服务配合使用。

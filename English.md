@@ -34,5 +34,5 @@ An enhanced Android fork of open-source [Legado](https://github.com/gedoor/legad
 ## Legal & Documentation
 
 * **Disclaimers & License**: [Disclaimer](app/src/main/assets/disclaimer.md) · [Privacy Policy](app/src/main/assets/privacyPolicy.md) · [GPLv3 License](LICENSE)
-* **In-App Help Docs (Chinese)**: [User Guide](app/src/main/assets/web/help/md/appHelp.md) · [JS Source Spec](app/src/main/assets/web/help/md/jsSourceHelp.md) · [MCP Guide](app/src/main/assets/web/help/md/mcpHelp.md) · [Rule Reference](app/src/main/assets/web/help/md/ruleHelp.md) · [JS API](app/src/main/assets/web/help/md/jsHelp.md)
+* **In-App Help Docs (Chinese)**: [User Guide](app/src/main/assets/web/help/md/appHelp.md) · [JS Source Spec](app/src/main/assets/web/help/md/jsSourceHelp.md) · [MCP Guide](app/src/main/assets/web/help/md/mcpHelp.md) · [Rule Reference](app/src/main/assets/web/help/md/ruleHelp.md) · [JS API](app/src/main/assets/web/help/md/jsHelp.md) · [AI Source Skill](https://github.com/skybbk1001/legado-source-skill)
 * **Upstream**: [gedoor/legado](https://github.com/gedoor/legado) · [Telegram](https://t.me/yueduguanfang) · [Discord](https://discord.gg/VtUfRyzRXn)
