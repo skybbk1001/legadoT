@@ -26,7 +26,7 @@ data class ReviewColumn(
     override var textLine: TextLine = emptyTextLine
 
     override fun isTouch(x: Float): Boolean {
-        if (count == 0) return false
+        if (count <= 0) return false
         // 图标较小，适当放大点击热区，便于点中
         val extraTouchWidth = ((end - start) * 0.35f).coerceAtLeast(textLine.height * 0.15f)
         return x > start - extraTouchWidth && x < end + extraTouchWidth
@@ -43,7 +43,7 @@ data class ReviewColumn(
     private val iconRect by lazy { RectF() }
 
     fun drawToCanvas(canvas: Canvas, baseLine: Float, height: Float) {
-        if (count == 0) return
+        if (count <= 0) return
         val iconHeight = height * 0.9f
         val widthPx = (end - start).coerceAtLeast(1f).roundToInt()
         val heightPx = iconHeight.coerceAtLeast(1f).roundToInt()
