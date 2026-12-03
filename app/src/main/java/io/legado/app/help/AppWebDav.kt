@@ -216,7 +216,7 @@ object AppWebDav {
         try {
             authorization?.let {
                 // 如果导出的本地文件存在,开始上传
-                val putUrl = exportsWebDavUrl + fileName
+                val putUrl = exportsWebDavUrl + UrlUtil.replaceReservedChar(fileName)
                 WebDav(putUrl, it).upload(byteArray, "text/plain")
             }
         } catch (e: Exception) {
@@ -230,7 +230,7 @@ object AppWebDav {
         try {
             authorization?.let {
                 // 如果导出的本地文件存在,开始上传
-                val putUrl = exportsWebDavUrl + fileName
+                val putUrl = exportsWebDavUrl + UrlUtil.replaceReservedChar(fileName)
                 WebDav(putUrl, it).upload(uri, "text/plain")
             }
         } catch (e: Exception) {

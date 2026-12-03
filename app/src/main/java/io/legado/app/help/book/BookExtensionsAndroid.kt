@@ -19,11 +19,11 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.GSON
+import io.legado.app.utils.buildSafeFileName
 import io.legado.app.utils.exists
 import io.legado.app.utils.find
 import io.legado.app.utils.inputStream
 import io.legado.app.utils.isUri
-import io.legado.app.utils.normalizeFileName
 import io.legado.app.utils.toastOnUi
 import splitties.init.appCtx
 import java.io.File
@@ -151,7 +151,7 @@ fun Book.isLocalModified(): Boolean {
 }
 
 fun Book.getExportFileName(suffix: String): String {
-    val default = "$name 作者：${getRealAuthor()}.$suffix".normalizeFileName()
+    val default = buildSafeFileName("$name 作者：${getRealAuthor()}", suffix)
     val jsStr = AppConfig.bookExportFileName
     if (jsStr.isNullOrBlank()) {
         return default
@@ -162,7 +162,8 @@ fun Book.getExportFileName(suffix: String): String {
         bindings["author"] = getRealAuthor()
     }
     return kotlin.runCatching {
-        (RhinoScriptEngine.eval(jsStr, bindings).toString() + "." + suffix).normalizeFileName()
+        val rawBase = RhinoScriptEngine.eval(jsStr, bindings)?.toString()
+        if (rawBase.isNullOrBlank()) default else buildSafeFileName(rawBase, suffix)
     }.onFailure {
         AppLog.put("导出书名规则错误,使用默认规则\n${it.localizedMessage}", it)
     }.getOrDefault(default)
@@ -177,7 +178,7 @@ fun Book.getExportFileName(
     jsStr: String? = AppConfig.episodeExportFileName
 ): String {
     // 默认规则
-    val default = "$name 作者：${getRealAuthor()} [${epubIndex}].$suffix"
+    val default = buildSafeFileName("$name 作者：${getRealAuthor()} [$epubIndex]", suffix)
     if (jsStr.isNullOrBlank()) {
         return default
     }
@@ -187,10 +188,11 @@ fun Book.getExportFileName(
         bindings["epubIndex"] = epubIndex
     }
     return kotlin.runCatching {
-        RhinoScriptEngine.eval(jsStr, bindings).toString() + "." + suffix
+        val rawBase = RhinoScriptEngine.eval(jsStr, bindings)?.toString()
+        if (rawBase.isNullOrBlank()) default else buildSafeFileName(rawBase, suffix)
     }.onFailure {
         AppLog.put("导出书名规则错误,使用默认规则\n${it.localizedMessage}", it)
-    }.getOrDefault(default).normalizeFileName()
+    }.getOrDefault(default)
 }
 
 fun Book.updateTo(newBook: Book): Book {

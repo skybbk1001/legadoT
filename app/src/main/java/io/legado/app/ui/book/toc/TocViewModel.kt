@@ -15,6 +15,7 @@ import io.legado.app.model.ReadBook
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.GSON
+import io.legado.app.utils.buildSafeFileName
 import io.legado.app.utils.createFileIfNotExist
 import io.legado.app.utils.openOutputStream
 import io.legado.app.utils.toastOnUi
@@ -103,7 +104,7 @@ class TocViewModel(application: Application) : BaseViewModel(application) {
         execute {
             val book = bookData.value
                 ?: throw NoStackTraceException(context.getString(R.string.no_book))
-            val fileName = "bookmark-${book.name} ${book.author}.json"
+            val fileName = buildSafeFileName("bookmark-${book.name} ${book.author}", "json", fallback = "bookmark")
             val doc = FileDoc.fromUri(treeUri, true)
             doc.createFileIfNotExist(fileName).writeText(
                 GSON.toJson(
@@ -121,7 +122,7 @@ class TocViewModel(application: Application) : BaseViewModel(application) {
         execute {
             val book = bookData.value
                 ?: throw NoStackTraceException(context.getString(R.string.no_book))
-            val fileName = "bookmark-${book.name} ${book.author}.md"
+            val fileName = buildSafeFileName("bookmark-${book.name} ${book.author}", "md", fallback = "bookmark")
             val treeDoc = FileDoc.fromUri(treeUri, true)
             val fileDoc = treeDoc.createFileIfNotExist(fileName)
                 .openOutputStream()
