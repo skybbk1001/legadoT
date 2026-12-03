@@ -11,20 +11,30 @@ on:
       - '**/modules/web/**'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
-  UPSTREAM_REPOSITORY: gedoor/legado
+  TARGET_REPOSITORY: skybbk1001/legadoT
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - uses: pnpm/action-setup@v5
-        name: Install pnpm
+      - name: Install pnpm
         id: pnpm-install
+        uses: pnpm/action-setup@v5
         with:
           version: 9
           run_install: false
@@ -39,14 +49,15 @@ jobs:
       - name: Build and move files
         working-directory: modules/web
         run: |
+          set -euo pipefail
           pnpm install --frozen-lockfile
           pnpm build
           version="v$(date -d "8 hour" -u +3.%y.%m%d%H)"
-          echo "APP_VER=$version" >> $GITHUB_ENV
+          echo "APP_VER=$version" >> "$GITHUB_ENV"
 
-      - name: push changes
-        if: ${{ github.event_name != 'pull_request' && github.repository == env.UPSTREAM_REPOSITORY }}
+      - name: Push changes
+        if: github.event_name != 'pull_request' && github.repository == env.TARGET_REPOSITORY
         uses: stefanzweifel/git-auto-commit-action@v7
         with:
-          commit_message: Bump web ${{ env.APP_VER}}
+          commit_message: "chore(web): bump web ${{ env.APP_VER }}"
           file_pattern: app/src/main/assets/web/vue/

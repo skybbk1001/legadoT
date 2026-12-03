@@ -1,0 +1,264 @@
+name: Beta Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.set-ver.outputs.version }}
+      versionL: ${{ steps.set-ver.outputs.versionL }}
+      lanzou: ${{ steps.check.outputs.lanzou }}
+      telegram: ${{ steps.check.outputs.telegram }}
+    steps:
+      - id: set-ver
+        run: |
+          set -euo pipefail
+          echo "version=$(date -d "8 hour" -u +3.%y.%m%d%H)" >> "$GITHUB_OUTPUT"
+          echo "versionL=$(date -d "8 hour" -u +3.%y.%m%d%H%M)" >> "$GITHUB_OUTPUT"
+
+      - id: check
+        env:
+          LANZOU_ID: ${{ secrets.LANZOU_ID }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "$LANZOU_ID" ]; then
+            echo "lanzou=yes" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$BOT_TOKEN" ]; then
+            echo "telegram=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      VERSIONL: ${{ needs.prepare.outputs.versionL }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up Android build environment
+        uses: ./.github/actions/setup-android-build
+
+      - name: Run Python CI checks
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s .github/scripts -p 'test_check_r8_mapping.py'
+          python3 .github/scripts/check_read_records.py
+
+      - name: Configure beta signing
+        env:
+          BETA_KEY_STORE: ${{ secrets.BETA_KEY_STORE }}
+          BETA_KEY_ALIAS: ${{ secrets.BETA_KEY_ALIAS }}
+          BETA_STORE_PASSWORD: ${{ secrets.BETA_STORE_PASSWORD }}
+          BETA_KEY_PASSWORD: ${{ secrets.BETA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BETA_KEY_STORE" ]; then
+            if [ -z "$BETA_KEY_ALIAS" ] || [ -z "$BETA_STORE_PASSWORD" ] || [ -z "$BETA_KEY_PASSWORD" ]; then
+              echo "BETA_KEY_STORE is set, but one of BETA_KEY_ALIAS / BETA_STORE_PASSWORD / BETA_KEY_PASSWORD is missing"
+              exit 1
+            fi
+            printf '%s' "$BETA_KEY_STORE" | base64 --decode > "$RUNNER_TEMP/beta.jks"
+            {
+              echo "ORG_GRADLE_PROJECT_RELEASE_STORE_FILE=$RUNNER_TEMP/beta.jks"
+              echo "ORG_GRADLE_PROJECT_RELEASE_KEY_ALIAS=$BETA_KEY_ALIAS"
+              echo "ORG_GRADLE_PROJECT_RELEASE_STORE_PASSWORD=$BETA_STORE_PASSWORD"
+              echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$BETA_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          else
+            {
+              echo "ORG_GRADLE_PROJECT_RELEASE_STORE_FILE=$GITHUB_WORKSPACE/.github/workflows/legado.jks"
+              echo "ORG_GRADLE_PROJECT_RELEASE_KEY_ALIAS=legado"
+              echo "ORG_GRADLE_PROJECT_RELEASE_STORE_PASSWORD=gedoor_legado"
+              echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=gedoor_legado"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Run unit tests and build release APK
+        run: >
+          ./gradlew :app:testAppDebugUnitTest :app:assembleAppRelease
+          -PAPP_VERSION_NAME="${{ env.VERSION }}"
+          --build-cache --parallel
+
+      - name: Verify R8 reflection contracts
+        run: python3 .github/scripts/check_r8_mapping.py app/build/outputs/mapping/appRelease/mapping.txt
+
+      - name: Organize APKs and version metadata
+        run: |
+          set -euo pipefail
+          mkdir -p apk
+          mapfile -t apks < <(find app/build/outputs/apk -type f -name '*.apk' | sort)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "No release APK was produced"
+            exit 1
+          fi
+          for file in "${apks[@]}"; do
+            base="$(basename "$file" .apk)"
+            abi="$(echo "$base" | grep -oE 'arm64-v8a|armeabi-v7a|x86_64|x86' || true)"
+            if [ -z "$abi" ]; then
+              echo "Unable to determine ABI from APK: $base.apk"
+              exit 1
+            fi
+            cp "$file" "apk/legado_app_${VERSIONL}_${abi}_release.apk"
+          done
+          version_code=$((20000 + $(git rev-list HEAD --count)))
+          cat > apk/version.json <<EOF
+          {"versionCode":${version_code},"versionName":"${VERSION}","channel":"beta"}
+          EOF
+          ls -lh apk/
+          cat apk/version.json
+
+      - name: Upload beta APKs
+        uses: actions/upload-artifact@v6
+        with:
+          name: beta-apks
+          path: |
+            apk/*.apk
+            apk/version.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload R8 mapping
+        uses: actions/upload-artifact@v6
+        with:
+          name: beta-mapping
+          path: |
+            app/build/outputs/mapping/appRelease/mapping.txt
+            app/build/outputs/mapping/appRelease/missing_rules.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
+  prerelease:
+    needs: [prepare, build]
+    if: github.repository == 'skybbk1001/legadoT'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Build release notes
+        run: |
+          set -euo pipefail
+          prev="$(git rev-parse 'beta^{commit}' 2>/dev/null || echo '')"
+          head="$(git rev-parse HEAD)"
+          {
+            echo "## 更新日志"
+            echo
+            if [ -n "$prev" ] && [ "$prev" != "$head" ] && git merge-base --is-ancestor "$prev" "$head"; then
+              echo "自上一测试版以来的全部更新:"
+              echo
+              git log --pretty=format:"- %s" "$prev..HEAD"
+            else
+              git log --pretty=format:"- %s" -n 20 HEAD
+            fi
+            echo
+          } > release.md
+          cat release.md
+
+      - name: Download beta APKs
+        uses: actions/download-artifact@v7
+        with:
+          name: beta-apks
+          path: apk/
+
+      - name: Publish rolling beta pre-release
+        run: |
+          set -euo pipefail
+          if gh release view beta &>/dev/null; then
+            gh release delete beta -y
+          fi
+          git tag -f beta "$GITHUB_SHA"
+          git push -f origin refs/tags/beta
+          gh release create beta apk/*.apk apk/version.json \
+            --title "legado_app_${VERSION}" \
+            --notes-file release.md \
+            --prerelease
+
+  lanzou:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.lanzou == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ylogin: ${{ secrets.LANZOU_ID }}
+      phpdisk_info: ${{ secrets.LANZOU_PSD }}
+      LANZOU_FOLDER_ID: ${{ secrets.LANZOU_FOLDER_ID }}
+      LANZOU_URL: ${{ secrets.LANZOU_URL }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Download beta APKs
+        uses: actions/download-artifact@v7
+        with:
+          name: beta-apks
+          path: apk/
+
+      - name: Upload to Lanzou
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          rm -f apk/version.json
+          python3 .github/scripts/lzy_web.py "$GITHUB_WORKSPACE/apk/" "$LANZOU_FOLDER_ID"
+          echo "[$(date -u -d '+8 hour' '+%Y.%m.%d %H:%M:%S')] 分享链接: $LANZOU_URL"
+
+  telegram:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.telegram == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download beta APKs
+        uses: actions/download-artifact@v7
+        with:
+          name: beta-apks
+          path: apk/
+
+      - name: Prepare APK filenames for Telegram
+        working-directory: apk
+        run: |
+          set -euo pipefail
+          rm -f version.json
+          mapfile -t apks < <(find . -maxdepth 1 -type f -name '*.apk' | sort)
+          for file in "${apks[@]}"; do
+            base="$(basename "$file")"
+            new_name="${base//_/ }"
+            new_name="${new_name//legado/阅读}"
+            if [ "$base" != "$new_name" ]; then
+              mv "$file" "$new_name"
+            fi
+          done
+          ls -lh
+
+      - name: Post to channel
+        uses: xireiki/channel-post@v2
+        with:
+          chat_id: ${{ secrets.CHANNEL_ID }}
+          bot_token: ${{ secrets.BOT_TOKEN }}
+          context: "#阅读 #Legado #Beta ${{ needs.prepare.outputs.versionL }}"
+          path: apk/*
+          method: sendFile

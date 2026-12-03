@@ -1,185 +1,141 @@
-name: Release Build
+name: Release
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
-    # if: github.ref == 'refs/heads/master'
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.ref_type == 'tag' && github.ref == 'refs/heads/master') }}
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.set-ver.outputs.version }}
-      play: ${{ steps.check.outputs.play }}
-      sign: ${{ steps.check.outputs.sign }}
     steps:
       - id: set-ver
         run: |
-          echo "version=$(date -d "8 hour" -u +3.%y.%m%d%H)" >> $GITHUB_OUTPUT
-      - id: check
-        run: |
-          if [ ! -z "${{ secrets.RELEASE_KEY_STORE }}" ]; then
-            echo "sign=yes" >> $GITHUB_OUTPUT
-          fi
-          if [ ! -z "${{ secrets.SERVICE_ACCOUNT_JSON }}" ]; then
-            echo "play=yes" >> $GITHUB_OUTPUT
-          fi
+          set -euo pipefail
+          echo "version=$(date -d "8 hour" -u +3.%y.%m%d%H)" >> "$GITHUB_OUTPUT"
 
-  build:
+      - name: Validate release signing secrets
+        env:
+          RELEASE_KEY_STORE: ${{ secrets.RELEASE_KEY_STORE }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for var_name in RELEASE_KEY_STORE RELEASE_KEY_ALIAS RELEASE_STORE_PASSWORD RELEASE_KEY_PASSWORD; do
+            if [ -z "${!var_name:-}" ]; then
+              echo "Missing required release secret: $var_name"
+              exit 1
+            fi
+          done
+
+  release:
     needs: prepare
-    if: ${{ needs.prepare.outputs.sign }}
     permissions:
-      contents: write   # 创建 Release/上传 APK 需要写权限(默认 GITHUB_TOKEN 只读会 403)
-    strategy:
-      matrix:
-        product:
-          - app
-          # - google   # 如需恢复 google 版构建,取消此行注释
-      fail-fast: false
+      contents: write
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
-      product: ${{ matrix.product }}
       VERSION: ${{ needs.prepare.outputs.version }}
-      play: ${{ needs.prepare.outputs.play }}
-      RHINO_FORK_REPO: ${{ github.repository_owner }}/htmlunit-rhino-fork
-      CORE_JS_REPO: ${{ github.repository_owner }}/htmlunit-core-js
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout source
+        uses: actions/checkout@v5
         with:
-          # versionCode = 20000 + rev-list 全量计数(app/build.gradle),须全量历史
           fetch-depth: 0
 
-      - name: Checkout htmlunit-rhino-fork
-        uses: actions/checkout@v5
-        with:
-          repository: ${{ env.RHINO_FORK_REPO }}
-          path: htmlunit-rhino-fork
+      - name: Set up Android build environment
+        uses: ./.github/actions/setup-android-build
 
-      - name: Checkout htmlunit-core-js
-        uses: actions/checkout@v5
-        with:
-          repository: ${{ env.CORE_JS_REPO }}
-          path: htmlunit-core-js
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
-        with:
-          distribution: 'temurin'
-          java-version: 21
-          cache: maven
-
-      - name: Install Forked htmlunit-core-js To mavenLocal
-        working-directory: htmlunit-core-js
+      - name: Run Python CI checks
         run: |
-          mvn -U clean install -Dmaven.test.skip=true -Dgpg.skip=true -Dmaven.javadoc.skip=true
+          set -euo pipefail
+          python3 -m unittest discover -s .github/scripts -p 'test_check_r8_mapping.py'
+          python3 .github/scripts/check_read_records.py
 
-      - name: Release Apk Sign
+      - name: Configure release signing
+        env:
+          RELEASE_KEY_STORE: ${{ secrets.RELEASE_KEY_STORE }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          # not use this output
-          # echo "KeyStore=yes" >> $GITHUB_OUTPUT
-          echo -e "\n" >> gradle.properties
-          echo RELEASE_KEY_ALIAS='${{ secrets.RELEASE_KEY_ALIAS }}' >> gradle.properties
-          echo RELEASE_KEY_PASSWORD='${{ secrets.RELEASE_KEY_PASSWORD }}' >> gradle.properties
-          echo RELEASE_STORE_PASSWORD='${{ secrets.RELEASE_STORE_PASSWORD }}' >> gradle.properties
-          echo RELEASE_STORE_FILE='./key.jks' >> gradle.properties
-          echo ${{ secrets.RELEASE_KEY_STORE }} | base64 --decode > $GITHUB_WORKSPACE/app/key.jks
+          set -euo pipefail
+          printf '%s' "$RELEASE_KEY_STORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          {
+            echo "ORG_GRADLE_PROJECT_RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks"
+            echo "ORG_GRADLE_PROJECT_RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS"
+            echo "ORG_GRADLE_PROJECT_RELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD"
+            echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
-      - name: Unify Version Name
-        run: |
-          echo "统一版本号"
-          sed "/def version/c def version = \"${{ env.VERSION }}\"" $GITHUB_WORKSPACE/app/build.gradle  -i
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v5
-
-      - name: Build With Gradle
-        run: |
-          echo "开始进行${{ env.product }}构建"
-          chmod +x gradlew
-          ./gradlew assemble${{ env.product }}release --build-cache --parallel --daemon --warning-mode all
+      - name: Run unit tests and build release APK
+        run: >
+          ./gradlew :app:testAppDebugUnitTest :app:assembleAppRelease
+          -PAPP_VERSION_NAME="${{ env.VERSION }}"
+          --build-cache --parallel
 
       - name: Verify R8 reflection contracts
         run: python3 .github/scripts/check_r8_mapping.py app/build/outputs/mapping/appRelease/mapping.txt
 
-      - name: Organize the Files
+      - name: Organize APKs and version metadata
         run: |
-          mkdir -p ${{ github.workspace }}/apk/
-          for file in `ls ${{ github.workspace }}/app/build/outputs/apk/*/*/*.apk`; do
-            base=$(basename "$file" .apk)
-            abi=$(echo "$base" | grep -oE 'arm64-v8a|armeabi-v7a|x86_64|x86' || true)
+          set -euo pipefail
+          mkdir -p apk
+          mapfile -t apks < <(find app/build/outputs/apk -type f -name '*.apk' | sort)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "No release APK was produced"
+            exit 1
+          fi
+          for file in "${apks[@]}"; do
+            base="$(basename "$file" .apk)"
+            abi="$(echo "$base" | grep -oE 'arm64-v8a|armeabi-v7a|x86_64|x86' || true)"
             if [ -z "$abi" ]; then
-              echo "Unable to determine ABI from APK: $base.apk"; exit 1
+              echo "Unable to determine ABI from APK: $base.apk"
+              exit 1
             fi
-            cp "$file" ${{ github.workspace }}/apk/legado_${{ env.product }}_${{ env.VERSION }}_${abi}.apk
+            cp "$file" "apk/legado_app_${VERSION}_${abi}.apk"
           done
-
-      - name: Write Version Metadata
-        run: |
-          # 与 app/build.gradle 的 versionCode 同式(20000 + rev-list 全量计数),
-          # 供更新清单直接下发 versionCode,免去按版本名字符串比对
           version_code=$((20000 + $(git rev-list HEAD --count)))
-          cat > ${{ github.workspace }}/apk/version.json <<EOF
-          {"versionCode":${version_code},"versionName":"${{ env.VERSION }}","channel":"release"}
+          cat > apk/version.json <<EOF
+          {"versionCode":${version_code},"versionName":"${VERSION}","channel":"release"}
           EOF
-          cat ${{ github.workspace }}/apk/version.json
-          
-      - name: Upload App To Artifact
+          ls -lh apk/
+          cat apk/version.json
+
+      - name: Upload release APKs
         uses: actions/upload-artifact@v6
         with:
-          name: legado_${{ env.product }}
-          path: ${{ github.workspace }}/apk/*.apk
+          name: release-apks
+          path: |
+            apk/legado_app_*.apk
+            apk/version.json
+          if-no-files-found: error
+          retention-days: 30
 
-      - name: Release
-        if: ${{ env.product == 'app' }}
-        uses: softprops/action-gh-release@v3
+      - name: Upload R8 mapping
+        uses: actions/upload-artifact@v6
         with:
-          name: legado_app_${{ env.VERSION }}
-          tag_name: ${{ env.VERSION }}
-          body_path: ${{ github.workspace }}/CHANGELOG.md
-          draft: false
-          prerelease: false
-          files: |
-            ${{ github.workspace }}/apk/legado_app_*.apk
-            ${{ github.workspace }}/apk/version.json
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      
-      - name: Prepare For GooglePlay
-        if: env.product == 'google' && env.play == 'yes'
-        run: |
-          mkdir -p ReleaseNotes
-          ln -s ${{ github.workspace }}/CHANGELOG.md ReleaseNotes/whatsnew-en-US
-          ln -s ${{ github.workspace }}/CHANGELOG.md ReleaseNotes/whatsnew-zh-CN
+          name: release-mapping
+          path: |
+            app/build/outputs/mapping/appRelease/mapping.txt
+            app/build/outputs/mapping/appRelease/missing_rules.txt
+          if-no-files-found: ignore
+          retention-days: 90
 
-      - name: Release To GooglePlay
-        if: env.product == 'google' && env.play == 'yes'
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.SERVICE_ACCOUNT_JSON }}
-          packageName: io.legado.play
-          releaseFiles: ${{ github.workspace }}/apk/legado_google_*.apk
-          track: production
-          whatsNewDirectory: ${{ github.workspace }}/ReleaseNotes
-
-      - name: Push Assets To "release" Branch
-        if: ${{ github.actor == 'gedoor' }}
+      - name: Publish GitHub Release
+        if: github.repository == 'skybbk1001/legadoT'
         run: |
-          cd $GITHUB_WORKSPACE/apk/
-          git init
-          git checkout -b release
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add origin "https://${{ github.actor }}:${{ secrets.ACTIONS_TOKEN }}@github.com/${{ github.actor }}/release"
-          git add *.apk
-          git commit -m "${{ env.VERSION }}"
-          git push -f -u origin release
-          
-      - name: Purge Jsdelivr Cache
-        if: ${{ github.actor == 'gedoor' }}
-        run: |
-          result=$(curl -s https://purge.jsdelivr.net/gh/${{ github.actor }}/release@release/)
-          if echo $result |grep -q 'success.*true'; then
-            echo "jsdelivr缓存更新成功"
-          else
-            echo $result
-          fi
+          set -euo pipefail
+          gh release create "$VERSION" apk/legado_app_*.apk apk/version.json \
+            --target "$GITHUB_SHA" \
+            --title "legado_app_${VERSION}" \
+            --notes-file CHANGELOG.md

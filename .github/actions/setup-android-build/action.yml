@@ -1,0 +1,73 @@
+name: Setup Android Build Environment
+description: Checkout htmlunit forks, set up JDK 21 and Gradle, and build/cache htmlunit-core-js
+
+inputs:
+  rhino-fork-repo:
+    description: GitHub repository for htmlunit-rhino-fork
+    required: false
+    default: ${{ github.repository_owner }}/htmlunit-rhino-fork
+  rhino-fork-ref:
+    description: Git ref (branch, tag, or SHA) for htmlunit-rhino-fork
+    required: false
+    default: ''
+  core-js-repo:
+    description: GitHub repository for htmlunit-core-js
+    required: false
+    default: ${{ github.repository_owner }}/htmlunit-core-js
+  core-js-ref:
+    description: Git ref (branch, tag, or SHA) for htmlunit-core-js
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout htmlunit-rhino-fork
+      uses: actions/checkout@v5
+      with:
+        repository: ${{ inputs.rhino-fork-repo }}
+        ref: ${{ inputs.rhino-fork-ref }}
+        path: htmlunit-rhino-fork
+
+    - name: Checkout htmlunit-core-js
+      uses: actions/checkout@v5
+      with:
+        repository: ${{ inputs.core-js-repo }}
+        ref: ${{ inputs.core-js-ref }}
+        path: htmlunit-core-js
+
+    - name: Set up JDK 21
+      uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: 21
+        cache: maven
+
+    - name: Compute htmlunit fork cache key
+      id: core-js-sha
+      shell: bash
+      run: |
+        set -euo pipefail
+        rhino_sha="$(git -C htmlunit-rhino-fork rev-parse HEAD)"
+        core_sha="$(git -C htmlunit-core-js rev-parse HEAD)"
+        echo "key=${rhino_sha}-${core_sha}" >> "$GITHUB_OUTPUT"
+
+    - name: Cache htmlunit-core-js in mavenLocal
+      id: cache-core-js
+      uses: actions/cache@v4
+      with:
+        path: ~/.m2/repository/org/htmlunit
+        key: htmlunit-core-js-${{ runner.os }}-${{ steps.core-js-sha.outputs.key }}
+
+    - name: Install forked htmlunit-core-js to mavenLocal
+      if: steps.cache-core-js.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: htmlunit-core-js
+      run: mvn -B clean install -Dmaven.test.skip=true -Dgpg.skip=true -Dmaven.javadoc.skip=true
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v5
+
+    - name: Ensure gradlew is executable
+      shell: bash
+      run: chmod +x gradlew

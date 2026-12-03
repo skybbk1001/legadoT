@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - '**.md'
+      - '.github/ISSUE_TEMPLATE/**'
+      - 'modules/web/**'
+      - 'docs/**'
+  pull_request:
+    branches:
+      - master
+    paths-ignore:
+      - '**.md'
+      - '.github/ISSUE_TEMPLATE/**'
+      - 'modules/web/**'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Unit Tests & Script Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Run Python CI checks
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s .github/scripts -p 'test_check_r8_mapping.py'
+          python3 .github/scripts/check_read_records.py
+
+      - name: Set up Android build environment
+        uses: ./.github/actions/setup-android-build
+
+      - name: Run unit tests
+        run: ./gradlew :app:testAppDebugUnitTest --build-cache --parallel
+
+  release-build:
+    name: Release Build & R8 Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up Android build environment
+        uses: ./.github/actions/setup-android-build
+
+      - name: Build test-signed release APK
+        env:
+          ORG_GRADLE_PROJECT_RELEASE_STORE_FILE: ${{ github.workspace }}/.github/workflows/legado.jks
+          ORG_GRADLE_PROJECT_RELEASE_KEY_ALIAS: legado
+          ORG_GRADLE_PROJECT_RELEASE_STORE_PASSWORD: gedoor_legado
+          ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD: gedoor_legado
+        run: ./gradlew :app:assembleAppRelease --build-cache --parallel
+
+      - name: Verify R8 reflection contracts
+        run: python3 .github/scripts/check_r8_mapping.py app/build/outputs/mapping/appRelease/mapping.txt
+
+      - name: Collect APK and metadata
+        run: |
+          set -euo pipefail
+          mkdir -p ci-apk
+          mapfile -t apks < <(find app/build/outputs/apk -type f -name '*.apk' | sort)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "No release APK was produced"
+            exit 1
+          fi
+          cp "${apks[@]}" ci-apk/
+          version_code=$((20000 + $(git rev-list HEAD --count)))
+          cat > ci-apk/version.json <<EOF
+          {"versionCode":${version_code},"commit":"${GITHUB_SHA}","channel":"ci"}
+          EOF
+          ls -lh ci-apk/
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: legado-ci-${{ github.run_number }}
+          path: ci-apk/
+          if-no-files-found: error
+          retention-days: 7

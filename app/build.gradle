@@ -19,7 +19,7 @@ static def releaseTime() {
 }
 
 def name = "legado"
-def version = "3." + releaseTime()
+def version = providers.gradleProperty("APP_VERSION_NAME").orNull ?: ("3." + releaseTime())
 def gitCommits = 0
 try {
     // providers.exec 是配置缓存安全的外部进程 API;旧 'git...'.execute() 在配置期起进程,
