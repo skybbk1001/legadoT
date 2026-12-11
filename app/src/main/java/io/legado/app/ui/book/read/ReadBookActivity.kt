@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.core.net.toUri
 import androidx.core.view.get
 import androidx.core.view.isGone
@@ -1872,17 +1873,24 @@ class ReadBookActivity : BaseReadBookActivity(),
             toastOnUi(getString(R.string.nostr_review))
             return
         }
+        val palette = ReviewDialogPalette.current()
         val textView = TextView(this).apply {
             text = buildString { appendUnlocatedComments(comments, 0) }
             val pad = 16.dpToPx()
             setPadding(pad, pad, pad, pad)
+            setTextColor(palette.contentText)
             setTextIsSelectable(true)
         }
-        AlertDialog.Builder(this)
+        val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.nostr_review)
             .setView(ScrollView(this).apply { addView(textView) })
             .setPositiveButton(android.R.string.ok, null)
             .show()
+        dialog.window?.let { dialogWindow ->
+            val attrs = dialogWindow.attributes
+            attrs.screenBrightness = window.attributes.screenBrightness
+            dialogWindow.attributes = attrs
+        }
     }
 
     private fun StringBuilder.appendUnlocatedComments(
