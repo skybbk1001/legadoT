@@ -46,15 +46,22 @@ internal fun CoroutineContext.withLibraryRequest(source: SourceContract?): Corou
 
 object SharedJsScope {
 
-    // 相同库的并发首次加载共用一个 lazy；下载、编译和运行均不占用全局缓存锁。
-    private val libraries = LruCache<String, Lazy<List<CompiledLibrary>>>(16)
+    // 下载、编译和运行均不占用缓存锁，刷新也不等待正在下载的旧条目。
+    private val libraries = LruCache<String, LibraryEntry>(16)
+
+    private class LibraryEntry(val jsLib: String) {
+        val urls = remoteUrls(jsLib)
+        val compiled by lazy {
+            urls?.map { CompiledLibrary(loadRemote(it, this)) } ?: listOf(CompiledLibrary(jsLib))
+        }
+    }
+
     private const val CRYPTO_JS_ASSET = "scripts/cryptojs.min.js"
     @Volatile
     private var cryptoLibrary: CompiledLibrary? = null
     @Volatile
     private var cryptoScope: WeakReference<ScriptBindings>? = null
     private val cryptoLock = Any()
-    private val libraryCacheLock = Any()
     private const val CRYPTO_JS_ERROR_KEY = "cryptojs_load_error"
 
     private fun loadCryptoJs(): CompiledLibrary? = synchronized(cryptoLock) {
@@ -105,34 +112,49 @@ object SharedJsScope {
         } else {
             // 库或规则首次访问（含动态属性名）才初始化，不能按源代码字符串猜测是否使用。
             loadCryptoJs()?.installLazyExport(scope, "CryptoJS")
-            val compiled = synchronized(libraries) {
-                libraries[jsLib] ?: lazy { compileLibrary(jsLib) }.also { libraries.put(jsLib, it) }
+            val entry = synchronized(libraries) {
+                libraries[jsLib] ?: LibraryEntry(jsLib).also { libraries.put(jsLib, it) }
             }
-            compiled.value.forEach { it.eval(scope, coroutineContext) }
+            entry.compiled.forEach { it.eval(scope, coroutineContext) }
             // sealObject 连已有的 let/var 也禁止赋值；请求私有库只需禁止新增全局属性。
             scope.globalThis.preventExtensions()
         }
         return scope
     }
 
-    private fun compileLibrary(jsLib: String): List<CompiledLibrary> {
-        if (!jsLib.isJsonObject()) return listOf(CompiledLibrary(jsLib))
+    private fun remoteUrls(jsLib: String): List<String>? {
+        if (!jsLib.isJsonObject()) return null
         val jsMap: Map<String, String> = GSON.fromJson(
             jsLib, TypeToken.getParameterized(Map::class.java, String::class.java, String::class.java).type
         )
-        return jsMap.values.filter { it.isAbsUrl() }.map { url ->
-            val key = MD5Utils.md5Encode(url)
-            val cached = synchronized(libraryCacheLock) { JsScopeBridge.cacheGet(key) }
-            val js = cached ?: JsScopeBridge.download(url)?.also { downloaded ->
-                synchronized(libraryCacheLock) {
-                    if (JsScopeBridge.cacheGet(key) == null) JsScopeBridge.cachePut(key, downloaded)
-                }
-            } ?: throw NoStackTraceException("下载jsLib-${url}失败")
-            CompiledLibrary(js)
+        return jsMap.values.filter { it.isAbsUrl() }
+    }
+
+    private fun loadRemote(url: String, entry: LibraryEntry): String {
+        val key = MD5Utils.md5Encode(url)
+        synchronized(libraries) { JsScopeBridge.cacheGet(key) }?.let { return it }
+        val js = JsScopeBridge.download(url) ?: throw NoStackTraceException("下载jsLib-${url}失败")
+        synchronized(libraries) {
+            // 刷新前启动的下载只能服务原请求，不能再把旧脚本写回磁盘。
+            if (libraries[entry.jsLib] === entry && JsScopeBridge.cacheGet(key) == null) {
+                JsScopeBridge.cachePut(key, js)
+            }
         }
+        return js
     }
 
     fun remove(jsLib: String?) {
-        if (!jsLib.isNullOrBlank()) synchronized(libraries) { libraries.remove(jsLib) }
+        if (jsLib.isNullOrBlank()) return
+        synchronized(libraries) {
+            val entry = libraries.remove(jsLib)
+            // 内存条目可能已被淘汰；损坏的旧配置也不能阻止用户保存新书源。
+            val urls = (entry?.urls ?: runCatching { remoteUrls(jsLib) }.getOrNull()).orEmpty().toSet()
+            if (urls.isEmpty()) return
+            // 不同名称或组合可能引用同一 URL，共享磁盘文件的编译结果也要失效。
+            for ((key, other) in libraries.snapshot()) {
+                if (other.urls?.any { it in urls } == true) libraries.remove(key)
+            }
+            urls.forEach { JsScopeBridge.cacheRemove(MD5Utils.md5Encode(it)) }
+        }
     }
 }

@@ -149,6 +149,7 @@ class App : Application() {
         }
         JsScopeBridge.cacheGet = { key -> jsScopeACache.getAsString(key) }
         JsScopeBridge.cachePut = { key, value -> jsScopeACache.put(key, value) }
+        JsScopeBridge.cacheRemove = { key -> jsScopeACache.remove(key) }
         JsScopeBridge.download = { url ->
             runBlocking { okHttpClient.newCallStrResponse { url(url) }.body }
         }

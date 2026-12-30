@@ -76,6 +76,12 @@ interface BaseSource : JsExtensionsAndroid, SourceContract {
         return SharedJsScope.getScope(this, coroutineContext)
     }
 
+    /** 清理公共库缓存；当前请求继续使用已初始化的作用域，下次请求重新加载。 */
+    @androidx.annotation.WorkerThread
+    fun refreshJSLib() {
+        SharedJsScope.remove(jsLib)
+    }
+
     override fun getSource(): BaseSource? {
         return this
     }
