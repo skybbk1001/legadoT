@@ -54,6 +54,20 @@ Pull Request 的 CI 只校验该 PR 相对目标分支新增的提交（`base.sh
 
 ## 本地验证与 CI
 
+首次构建或更新 JS 引擎后，需要把[配套的 HtmlUnit 引擎](https://github.com/skybbk1001/htmlunit-core-js/releases/tag/5.3.0-legado.5)安装到本地 Maven 仓库。CI 会自动执行这一步。本地使用 JDK 21 和 Maven 3.9 从同名标签构建：
+
+```bash
+(
+  set -eu
+  work=$(mktemp -d)
+  for repo in htmlunit-rhino-fork htmlunit-core-js; do
+    git clone --depth 1 --branch 5.3.0-legado.5 "https://github.com/skybbk1001/$repo.git" "$work/$repo"
+  done
+  mvn -B -f "$work/htmlunit-core-js/pom.xml" clean install \
+    -Dmaven.test.skip=true -Dgpg.skip=true -Dmaven.javadoc.skip=true
+)
+```
+
 提交前建议在本地完成以下检查（[CI 流水线](.github/workflows/ci.yml) 会对 `master` 的推送与 Pull Request 自动执行同类检查）：
 
 ```bash

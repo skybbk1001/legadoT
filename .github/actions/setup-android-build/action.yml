@@ -9,7 +9,7 @@ inputs:
   rhino-fork-ref:
     description: Git ref (branch, tag, or SHA) for htmlunit-rhino-fork
     required: false
-    default: ''
+    default: 'f2e4063c1d89e99963de1d665ad2c6c2815c4d37'
   core-js-repo:
     description: GitHub repository for htmlunit-core-js
     required: false
@@ -17,7 +17,7 @@ inputs:
   core-js-ref:
     description: Git ref (branch, tag, or SHA) for htmlunit-core-js
     required: false
-    default: ''
+    default: 'e8ac41784c62e1b790bba4eb0009c4de02634188'
 
 runs:
   using: composite
