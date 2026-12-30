@@ -14,6 +14,7 @@ import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import io.legado.app.model.analyzeRule.AnalyzeUrl
+import io.legado.app.model.withJsLibraryRequest
 import io.legado.app.utils.isTrue
 import io.legado.app.utils.mapAsync
 import kotlinx.coroutines.ensureActive
@@ -91,17 +92,19 @@ object BookChapterList {
                         emit(urlStr)
                     }
                 }.mapAsync(WebBookBridge.threadCount()) { urlStr ->
-                    val analyzeUrl = AnalyzeUrl(
-                        mUrl = urlStr,
-                        source = bookSource,
-                        ruleData = book,
-                        coroutineContext = coroutineContext
-                    )
-                    val res = analyzeUrl.getStrResponseAwait() //控制并发访问
-                    analyzeChapterList(
-                        book, urlStr, res.url,
-                        res.body!!, tocRule, listRule, bookSource, false
-                    ).first
+                    withJsLibraryRequest(bookSource) {
+                        val analyzeUrl = AnalyzeUrl(
+                            mUrl = urlStr,
+                            source = bookSource,
+                            ruleData = book,
+                            coroutineContext = coroutineContext
+                        )
+                        val res = analyzeUrl.getStrResponseAwait() //控制并发访问
+                        analyzeChapterList(
+                            book, urlStr, res.url,
+                            res.body!!, tocRule, listRule, bookSource, false
+                        ).first
+                    }
                 }.collect {
                     chapterList.addAll(it)
                 }

@@ -8,6 +8,7 @@ import org.htmlunit.corejs.javascript.Context
 import org.htmlunit.corejs.javascript.ContinuationPending
 import org.htmlunit.corejs.javascript.RhinoException
 import org.htmlunit.corejs.javascript.Script
+import org.htmlunit.corejs.javascript.Scriptable
 import org.htmlunit.corejs.javascript.Undefined
 import org.htmlunit.corejs.javascript.VarScope
 import java.io.IOException
@@ -19,9 +20,13 @@ internal class RhinoCompiledScript(
     private val sourceName: String,
 ) : CompiledScript() {
 
-    override fun eval(scope: VarScope, coroutineContext: CoroutineContext?): Any? {
+    override fun eval(scope: VarScope, coroutineContext: CoroutineContext?): Any? =
+        eval(scope, coroutineContext, Undefined.SCRIPTABLE_UNDEFINED)
+
+    internal fun eval(scope: VarScope, coroutineContext: CoroutineContext?, thisObj: Scriptable): Any? {
         val cx = Context.enter() as RhinoContext
         val previousCoroutineContext = cx.coroutineContext
+        val previousAllowScriptRun = cx.allowScriptRun
         if (coroutineContext != null && coroutineContext[Job] != null) {
             cx.coroutineContext = coroutineContext
         }
@@ -30,13 +35,14 @@ internal class RhinoCompiledScript(
         val result: Any?
         try {
             cx.checkRecursive()
-            val ret = script.exec(cx, scope, Undefined.SCRIPTABLE_UNDEFINED)
+            val ret = script.exec(cx, scope, thisObj)
             result = RhinoScriptEngine.unwrapReturnValue(ret)
         } catch (re: RhinoException) {
             throw RhinoScriptEngine.createScriptException(re, source, sourceName)
         } finally {
             cx.coroutineContext = previousCoroutineContext
-            cx.allowScriptRun = false
+            // 内置库可能由正在执行的规则首次读取，返回时保留外层执行状态。
+            cx.allowScriptRun = previousAllowScriptRun
             cx.recursiveCount--
             Context.exit()
         }

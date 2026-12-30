@@ -16,6 +16,7 @@ import io.legado.app.help.JsExtensionsDelegate
 import io.legado.app.help.http.CookieBridge
 import io.legado.app.model.DebugBridge
 import io.legado.app.model.SharedJsScope
+import io.legado.app.model.withLibraryRequest
 import io.legado.app.utils.GSON
 import io.legado.app.utils.GSONStrict
 import io.legado.app.utils.NetworkUtils
@@ -76,7 +77,7 @@ class AnalyzeRule(
     private var topScopeRef: WeakReference<TopLevel>? = null
     private var evalJSCallCount = 0
 
-    private var coroutineContext: CoroutineContext = EmptyCoroutineContext
+    private var coroutineContext: CoroutineContext = EmptyCoroutineContext.withLibraryRequest(source)
 
     private var loggedNonStandardJSON = false
 
@@ -1015,7 +1016,7 @@ class AnalyzeRule(
         var preUpdateHook: PreUpdateHook? = null
 
         fun AnalyzeRule.setCoroutineContext(context: CoroutineContext): AnalyzeRule {
-            coroutineContext = context.minusKey(ContinuationInterceptor)
+            coroutineContext = context.minusKey(ContinuationInterceptor).withLibraryRequest(source)
             return this
         }
 

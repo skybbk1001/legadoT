@@ -30,6 +30,7 @@ import io.legado.app.help.http.postJson
 import io.legado.app.help.http.postMultipart
 import io.legado.app.model.DebugBridge
 import io.legado.app.model.SharedJsScope
+import io.legado.app.model.withLibraryRequest
 import io.legado.app.utils.EncoderUtils
 import io.legado.app.utils.GSON
 import io.legado.app.utils.GSONStrict
@@ -124,7 +125,7 @@ class AnalyzeUrl(
         private set
 
     init {
-        coroutineContext = coroutineContext.minusKey(ContinuationInterceptor)
+        coroutineContext = coroutineContext.minusKey(ContinuationInterceptor).withLibraryRequest(source)
         val urlMatcher = paramPattern.matcher(baseUrl)
         if (urlMatcher.find()) baseUrl = baseUrl.substring(0, urlMatcher.start())
         (headerMapF ?: runScriptWithContext(coroutineContext) {

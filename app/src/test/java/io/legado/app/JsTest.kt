@@ -641,16 +641,68 @@ class JsTest {
     }
 
     @Test
+    fun searchUrlCanUpdateJsLibVariables() {
+        val source = io.legado.app.data.entities.BookSource(
+            bookSourceUrl = "https://repro.letseal.test",
+            bookSourceName = "复现-let密封",
+            jsLib = """
+                let LET_VAR = null;
+                var VAR_VAR = null;
+                const CONST_VAR = null;
+                var OBJ = {};
+                function setLet(v) { LET_VAR = v; return LET_VAR; }
+                function setVar(v) { VAR_VAR = v; return VAR_VAR; }
+                function setConst(v) { CONST_VAR = v; return CONST_VAR; }
+                function setObjProp(v) { OBJ.x = v; return OBJ.x; }
+            """.trimIndent()
+        )
+        val search = io.legado.app.model.analyzeRule.AnalyzeUrl(
+            """<js>setLet("hit"); "https://example.com/search?q=" + key</js>""",
+            key = "test",
+            source = source,
+            headerMapF = emptyMap()
+        )
+
+        Assert.assertEquals("https://example.com/search?q=test", search.url)
+        Assert.assertEquals("again", search.evalJS("setLet('again')"))
+        Assert.assertEquals("var", search.evalJS("setVar('var')"))
+        Assert.assertEquals("obj", search.evalJS("setObjProp('obj')"))
+        Assert.assertEquals(true, search.evalJS("setConst('changed') === null"))
+        Assert.assertEquals(false, search.evalJS("Object.isExtensible(Object.getPrototypeOf(globalThis))"))
+    }
+
+    @Test
+    fun jsLibProtectsOnlyTheDeclaredConstBindings() {
+        val source = io.legado.app.data.entities.BookSource(
+            bookSourceUrl = "https://repro.letseal.test",
+            bookSourceName = "jsLib 解构声明",
+            jsLib = """
+                let counter = 0;
+                const {counter: a, ...rest} = {counter: 2, x: 3}, [b = 4, ...tail] = [];
+                function local() { const counter = 10; }
+                function update() {
+                    counter++;
+                    a = 0; rest = {}; b = 0; tail = null;
+                    rest.x++;
+                    return [counter, a, rest.x, b, tail.length].join(',');
+                }
+            """.trimIndent()
+        )
+
+        Assert.assertEquals("1,2,4,4,0", source.evalJSInIsolatedScope("update()"))
+    }
+
+    @Test
     fun scheduledTaskJsLibraryScopeIsIsolatedPerEvaluation() {
         val source = io.legado.app.data.entities.BookSource(
             bookSourceUrl = "auto_task:scope-test",
             bookSourceName = "scope-test",
-            jsLib = "var taskState = { counter: 0 }; " +
-                "function nextTaskCounter() { return ++taskState.counter; }"
+            jsLib = "var taskState = { counter: 0 }; let counter = 0; " +
+                "function nextTaskCounter() { return [++taskState.counter, ++counter].join(','); }"
         )
 
-        Assert.assertEquals("1", source.evalJSInIsolatedScope("'' + nextTaskCounter()"))
-        Assert.assertEquals("1", source.evalJSInIsolatedScope("'' + nextTaskCounter()"))
+        Assert.assertEquals("1,1", source.evalJSInIsolatedScope("nextTaskCounter()"))
+        Assert.assertEquals("1,1", source.evalJSInIsolatedScope("nextTaskCounter()"))
     }
 
     /**

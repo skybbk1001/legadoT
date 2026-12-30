@@ -3,6 +3,7 @@ package io.legado.app.data.entities
 import com.script.ScriptBindings
 import com.script.buildScriptBindings
 import com.script.rhino.RhinoScriptEngine
+import com.script.rhino.rhinoContextOrNull
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.AppPattern.JS_PATTERN
@@ -69,10 +70,10 @@ interface BaseSource : JsExtensionsAndroid, SourceContract {
     override fun getKey(): String
 
     /**
-     * 获取源共享js作用域(SourceContract 实现, 供迁入 shared 的规则编排器调用)
+     * 在当前请求内复用 jsLib，未传入请求上下文时每次独立执行。
      */
     override fun getShareScope(coroutineContext: CoroutineContext?): ScriptBindings? {
-        return SharedJsScope.getScope(jsLib, coroutineContext)
+        return SharedJsScope.getScope(this, coroutineContext)
     }
 
     override fun getSource(): BaseSource? {
@@ -384,8 +385,7 @@ interface BaseSource : JsExtensionsAndroid, SourceContract {
     }
 
     /**
-     * Evaluate with a fresh JS library scope. Scheduled tasks use this entry point so parallel
-     * workers never mutate the cached scope shared by ordinary book-source requests.
+     * 定时任务强制使用新作用域，即使调用方传入了已有请求的上下文。
      */
     fun evalJSInIsolatedScope(
         jsStr: String,
@@ -420,7 +420,9 @@ interface BaseSource : JsExtensionsAndroid, SourceContract {
         val sharedScope = if (isolateSharedScope) {
             SharedJsScope.createIsolatedScope(jsLib, coroutineContext)
         } else {
-            getShareScope(null) ?: SharedJsScope.getCryptoScope(null)
+            // 请求头等同步回调通过 runScriptWithContext 传递当前请求。
+            val context = coroutineContext ?: rhinoContextOrNull?.coroutineContext
+            getShareScope(context) ?: SharedJsScope.getCryptoScope(context)
         }
         val scope = if (sharedScope == null) {
             RhinoScriptEngine.getRuntimeScope(bindings)

@@ -27,6 +27,7 @@ import io.legado.app.help.source.getSourceType
 import io.legado.app.model.Debug
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.QueryTTF
+import io.legado.app.model.withJsLibraryRequest
 import io.legado.app.ui.association.OnLineImportActivity
 import io.legado.app.ui.association.OpenUrlConfirmActivity
 import io.legado.app.ui.widget.dialog.BottomWebViewDialog
@@ -55,6 +56,7 @@ import io.legado.app.utils.startActivity
 import io.legado.app.utils.toStringArray
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.toList
@@ -115,12 +117,15 @@ interface JsExtensionsAndroid : JsExtensionsDelegate, JsEncodeUtilsAndroid {
     fun ajaxAll(urlList: Array<String>): Array<StrResponse> {
         return runBlocking(context) {
             urlList.asFlow().mapAsync(AppConfig.threadCount) { url ->
-                val analyzeUrl = AnalyzeUrl(
-                    url,
-                    source = getSource(),
-                    coroutineContext = coroutineContext
-                )
-                analyzeUrl.getStrResponseAwait()
+                val source = getSource()
+                withJsLibraryRequest(source) {
+                    val analyzeUrl = AnalyzeUrl(
+                        url,
+                        source = source,
+                        coroutineContext = currentCoroutineContext()
+                    )
+                    analyzeUrl.getStrResponseAwait()
+                }
             }.flowOn(IO).toList().toTypedArray()
         }
     }

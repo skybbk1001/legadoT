@@ -37,7 +37,7 @@ interface SourceContract {
     /** 获取保存的数据 */
     fun get(key: String): String
 
-    /** 获取源共享js作用域(jsLib 预执行) */
+    /** 获取本次请求的 jsLib 作用域，仅在请求内共享。 */
     fun getShareScope(coroutineContext: CoroutineContext?): ScriptBindings?
 
 }

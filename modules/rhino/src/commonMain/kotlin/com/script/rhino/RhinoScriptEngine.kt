@@ -165,7 +165,7 @@ object RhinoScriptEngine {
 
     @Throws(ScriptException::class)
     fun compile(script: String): CompiledScript {
-        return this.compile(StringReader(script) as Reader)
+        return compileSource(script)
     }
 
     @Throws(ScriptException::class)
@@ -175,6 +175,10 @@ object RhinoScriptEngine {
         } catch (e: IOException) {
             throw ScriptException(e)
         }
+        return compileSource(source)
+    }
+
+    internal fun compileSource(source: String): RhinoCompiledScript {
         val sourceName = registerSource(source)
         val cx = Context.enter()
         val ret: RhinoCompiledScript

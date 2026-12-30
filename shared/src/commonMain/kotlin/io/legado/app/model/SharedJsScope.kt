@@ -3,36 +3,64 @@ package io.legado.app.model
 import androidx.collection.LruCache
 import com.google.gson.reflect.TypeToken
 import com.script.ScriptBindings
+import com.script.rhino.CompiledLibrary
 import com.script.rhino.RhinoScriptEngine
+import io.legado.app.data.entities.SourceContract
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.utils.GSON
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.isJsonObject
+import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
 import java.lang.ref.WeakReference
+import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+
+/** 一次请求的串行规则共用库状态。并行分页等独立分支必须各自创建新请求。 */
+internal class JsLibraryRequest(private val source: SourceContract) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<JsLibraryRequest>
+
+    private var scope: ScriptBindings? = null
+
+    internal fun matches(other: SourceContract) = source === other
+
+    internal fun getOrCreate(jsLib: String, context: CoroutineContext): ScriptBindings {
+        return scope ?: SharedJsScope.createIsolatedScope(jsLib, context).also { scope = it }
+    }
+}
+
+/** 每个业务入口都覆盖父请求，包括同一书源的嵌套请求。 */
+suspend fun <T> withJsLibraryRequest(source: SourceContract?, block: suspend () -> T): T {
+    if (source == null || source.jsLib.isNullOrBlank()) return block()
+    return withContext(JsLibraryRequest(source)) { block() }
+}
+
+/** 独立使用的解析器也有自己的生命周期，不把状态挂在书源或线程上。 */
+internal fun CoroutineContext.withLibraryRequest(source: SourceContract?): CoroutineContext {
+    if (source == null || source.jsLib.isNullOrBlank() || this[JsLibraryRequest]?.matches(source) == true) {
+        return this
+    }
+    return this + JsLibraryRequest(source)
+}
 
 object SharedJsScope {
 
-    private val scopeMap = LruCache<String, WeakReference<ScriptBindings>>(16)
+    // 相同库的并发首次加载共用一个 lazy；下载、编译和运行均不占用全局缓存锁。
+    private val libraries = LruCache<String, Lazy<List<CompiledLibrary>>>(16)
     private const val CRYPTO_JS_ASSET = "scripts/cryptojs.min.js"
     @Volatile
-    private var cryptoJsText: String? = null
+    private var cryptoLibrary: CompiledLibrary? = null
     @Volatile
     private var cryptoScope: WeakReference<ScriptBindings>? = null
     private val cryptoLock = Any()
     private val libraryCacheLock = Any()
     private const val CRYPTO_JS_ERROR_KEY = "cryptojs_load_error"
 
-    private fun loadCryptoJs(): String? {
-        val cached = cryptoJsText
-        if (cached != null) return cached
-        return try {
-            val text = JsScopeBridge.loadAsset(CRYPTO_JS_ASSET)
-                ?: throw FileNotFoundException(CRYPTO_JS_ASSET)
-            cryptoJsText = text
-            text
+    private fun loadCryptoJs(): CompiledLibrary? = synchronized(cryptoLock) {
+        cryptoLibrary?.let { return it }
+        val text = try {
+            JsScopeBridge.loadAsset(CRYPTO_JS_ASSET) ?: throw FileNotFoundException(CRYPTO_JS_ASSET)
         } catch (e: Throwable) {
             val msg = "加载CryptoJS失败: ${e.message}"
             runCatching {
@@ -40,119 +68,71 @@ object SharedJsScope {
                 JsScopeBridge.logDebug(msg)
                 JsScopeBridge.putAppDebug(msg)
             }
-            null
+            return null
         }
+        CompiledLibrary(text).also { cryptoLibrary = it }
     }
 
+    /** 未配置 jsLib 时仍复用原有的密封 CryptoJS 层。 */
     fun getCryptoScope(coroutineContext: CoroutineContext?): ScriptBindings? {
-        val cached = cryptoScope?.get()
-        if (cached != null) return cached
+        cryptoScope?.get()?.let { return it }
         synchronized(cryptoLock) {
-            val second = cryptoScope?.get()
-            if (second != null) return second
-            val js = loadCryptoJs() ?: return null
+            cryptoScope?.get()?.let { return it }
+            val library = loadCryptoJs() ?: return null
             val scope = RhinoScriptEngine.getRuntimeScope(ScriptBindings())
-            RhinoScriptEngine.eval(js, scope, coroutineContext)
+            library.eval(scope, coroutineContext)
             scope.sealObject()
             cryptoScope = WeakReference(scope)
             return scope
         }
     }
 
-    fun getScope(jsLib: String?, coroutineContext: CoroutineContext?): ScriptBindings? {
-        if (jsLib.isNullOrBlank()) {
-            return null
+    fun getScope(source: SourceContract, coroutineContext: CoroutineContext?): ScriptBindings? {
+        val jsLib = source.jsLib?.takeUnless { it.isBlank() } ?: return null
+        val request = coroutineContext?.get(JsLibraryRequest)
+        return if (request != null && request.matches(source)) {
+            request.getOrCreate(jsLib, coroutineContext)
+        } else {
+            createIsolatedScope(jsLib, coroutineContext)
         }
-        val key = MD5Utils.md5Encode(jsLib)
-        var scope = scopeMap[key]?.get()
-        if (scope == null) {
-            scope = RhinoScriptEngine.getRuntimeScope(ScriptBindings())
-            loadCryptoJs()?.let { js ->
-                RhinoScriptEngine.eval(js, scope, coroutineContext)
-            }
-            if (jsLib.isJsonObject()) {
-                val jsMap: Map<String, String> = GSON.fromJson(
-                    jsLib,
-                    TypeToken.getParameterized(
-                        Map::class.java,
-                        String::class.java,
-                        String::class.java
-                    ).type
-                )
-                jsMap.values.forEach { value ->
-                    if (value.isAbsUrl()) {
-                        val fileName = MD5Utils.md5Encode(value)
-                        var js = JsScopeBridge.cacheGet(fileName)
-                        if (js == null) {
-                            js = JsScopeBridge.download(value)
-                            if (js != null) {
-                                JsScopeBridge.cachePut(fileName, js)
-                            } else {
-                                throw NoStackTraceException("下载jsLib-${value}失败")
-                            }
-                        }
-                        RhinoScriptEngine.eval(js, scope, coroutineContext)
-                    }
-                }
-            } else {
-                RhinoScriptEngine.eval(jsLib, scope, coroutineContext)
-            }
+    }
+
+    fun createIsolatedScope(jsLib: String?, coroutineContext: CoroutineContext?): ScriptBindings {
+        val scope = RhinoScriptEngine.getRuntimeScope(ScriptBindings())
+        if (jsLib.isNullOrBlank()) {
+            loadCryptoJs()?.eval(scope, coroutineContext)
             scope.sealObject()
-            scopeMap.put(key, WeakReference(scope))
+        } else {
+            // 库或规则首次访问（含动态属性名）才初始化，不能按源代码字符串猜测是否使用。
+            loadCryptoJs()?.installLazyExport(scope, "CryptoJS")
+            val compiled = synchronized(libraries) {
+                libraries[jsLib] ?: lazy { compileLibrary(jsLib) }.also { libraries.put(jsLib, it) }
+            }
+            compiled.value.forEach { it.eval(scope, coroutineContext) }
+            // sealObject 连已有的 let/var 也禁止赋值；请求私有库只需禁止新增全局属性。
+            scope.globalThis.preventExtensions()
         }
         return scope
     }
 
-    /**
-     * Create an uncached library scope for isolated executions such as parallel scheduled tasks.
-     * The regular [getScope] cache deliberately shares globals; workers must not mutate one another's
-     * JavaScript library state.
-     */
-    fun createIsolatedScope(jsLib: String?, coroutineContext: CoroutineContext?): ScriptBindings {
-        val scope = RhinoScriptEngine.getRuntimeScope(ScriptBindings())
-        loadCryptoJs()?.let { js ->
-            RhinoScriptEngine.eval(js, scope, coroutineContext)
-        }
-        if (!jsLib.isNullOrBlank()) {
-            if (jsLib.isJsonObject()) {
-                val jsMap: Map<String, String> = GSON.fromJson(
-                    jsLib,
-                    TypeToken.getParameterized(
-                        Map::class.java,
-                        String::class.java,
-                        String::class.java
-                    ).type
-                )
-                jsMap.values.forEach { url ->
-                    if (url.isAbsUrl()) {
-                        val key = MD5Utils.md5Encode(url)
-                        val cached = synchronized(libraryCacheLock) {
-                            JsScopeBridge.cacheGet(key)
-                        }
-                        val js = cached ?: JsScopeBridge.download(url)?.also { downloaded ->
-                            synchronized(libraryCacheLock) {
-                                if (JsScopeBridge.cacheGet(key) == null) {
-                                    JsScopeBridge.cachePut(key, downloaded)
-                                }
-                            }
-                        } ?: throw NoStackTraceException("下载jsLib-${url}失败")
-                        RhinoScriptEngine.eval(js, scope, coroutineContext)
-                    }
+    private fun compileLibrary(jsLib: String): List<CompiledLibrary> {
+        if (!jsLib.isJsonObject()) return listOf(CompiledLibrary(jsLib))
+        val jsMap: Map<String, String> = GSON.fromJson(
+            jsLib, TypeToken.getParameterized(Map::class.java, String::class.java, String::class.java).type
+        )
+        return jsMap.values.filter { it.isAbsUrl() }.map { url ->
+            val key = MD5Utils.md5Encode(url)
+            val cached = synchronized(libraryCacheLock) { JsScopeBridge.cacheGet(key) }
+            val js = cached ?: JsScopeBridge.download(url)?.also { downloaded ->
+                synchronized(libraryCacheLock) {
+                    if (JsScopeBridge.cacheGet(key) == null) JsScopeBridge.cachePut(key, downloaded)
                 }
-            } else {
-                RhinoScriptEngine.eval(jsLib, scope, coroutineContext)
-            }
+            } ?: throw NoStackTraceException("下载jsLib-${url}失败")
+            CompiledLibrary(js)
         }
-        scope.sealObject()
-        return scope
     }
 
     fun remove(jsLib: String?) {
-        if (jsLib.isNullOrBlank()) {
-            return
-        }
-        val key = MD5Utils.md5Encode(jsLib)
-        scopeMap.remove(key)
+        if (!jsLib.isNullOrBlank()) synchronized(libraries) { libraries.remove(jsLib) }
     }
-
 }

@@ -9,6 +9,7 @@ import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.RuleData
+import io.legado.app.model.withJsLibraryRequest
 import io.legado.app.utils.NetworkUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +41,7 @@ object Rss {
         key: String? = null,
         baseUrl: String = sortUrl,
         checkLogin: Boolean = false,
-    ): Pair<MutableList<RssArticle>, String?> {
+    ): Pair<MutableList<RssArticle>, String?> = withJsLibraryRequest(rssSource) {
         val ruleData = RuleData()
         val analyzeUrl = AnalyzeUrl(
             sortUrl,
@@ -59,7 +60,7 @@ object Rss {
             }
         }
         checkRedirect(rssSource, res)
-        return RssParserByRule.parseXML(
+        RssParserByRule.parseXML(
             sortName,
             sortUrl,
             res.url,
@@ -118,7 +119,7 @@ object Rss {
         rssArticle: RssArticle,
         ruleContent: String,
         rssSource: RssSource,
-    ): String {
+    ): String = withJsLibraryRequest(rssSource) {
         val analyzeUrl = AnalyzeUrl(
             rssArticle.link,
             baseUrl = rssArticle.origin,
@@ -136,7 +137,7 @@ object Rss {
             .setBaseUrl(NetworkUtils.getAbsoluteURL(rssArticle.origin, rssArticle.link))
             .setCoroutineContext(coroutineContext)
             .setRedirectUrl(res.url)
-        return analyzeRule.getString(ruleContent)
+        analyzeRule.getString(ruleContent)
     }
 
     /**

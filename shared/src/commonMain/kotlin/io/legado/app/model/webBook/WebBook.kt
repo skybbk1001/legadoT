@@ -16,6 +16,7 @@ import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.RuleData
+import io.legado.app.model.withJsLibraryRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -50,9 +51,9 @@ object WebBook {
         page: Int? = 1,
         filter: ((name: String, author: String) -> Boolean)? = null,
         shouldBreak: ((size: Int) -> Boolean)? = null
-    ): ArrayList<SearchBookContract> {
+    ): ArrayList<SearchBookContract> = withJsLibraryRequest(bookSource) {
         if (bookSource.isJsSource()) {
-            return WebBookBridge.jsSource?.searchAwait(bookSource, key, page, filter)
+            return@withJsLibraryRequest WebBookBridge.jsSource?.searchAwait(bookSource, key, page, filter)
                 ?: throw NoStackTraceException("JS 书源代理未接线")
         }
         val searchUrl = bookSource.searchUrl
@@ -77,7 +78,7 @@ object WebBook {
             }
         }
         checkRedirect(bookSource, res)
-        return BookList.analyzeBookList(
+        BookList.analyzeBookList(
             bookSource = bookSource,
             ruleData = ruleData,
             analyzeUrl = analyzeUrl,
@@ -109,9 +110,9 @@ object WebBook {
         bookSource: BookSourceContract,
         url: String,
         page: Int? = 1,
-    ): ArrayList<SearchBookContract> {
+    ): ArrayList<SearchBookContract> = withJsLibraryRequest(bookSource) {
         if (bookSource.isJsSource()) {
-            return WebBookBridge.jsSource?.exploreAwait(bookSource, url, page)
+            return@withJsLibraryRequest WebBookBridge.jsSource?.exploreAwait(bookSource, url, page)
                 ?: throw NoStackTraceException("JS 书源代理未接线")
         }
         val ruleData = RuleData()
@@ -131,7 +132,7 @@ object WebBook {
             }
         }
         checkRedirect(bookSource, res)
-        return BookList.analyzeBookList(
+        BookList.analyzeBookList(
             bookSource = bookSource,
             ruleData = ruleData,
             analyzeUrl = analyzeUrl,
@@ -160,9 +161,9 @@ object WebBook {
         bookSource: BookSourceContract,
         book: Book,
         canReName: Boolean = true,
-    ): Book {
+    ): Book = withJsLibraryRequest(bookSource) {
         if (bookSource.isJsSource()) {
-            return WebBookBridge.jsSource?.getBookInfoAwait(bookSource, book)
+            return@withJsLibraryRequest WebBookBridge.jsSource?.getBookInfoAwait(bookSource, book)
                 ?: throw NoStackTraceException("JS 书源代理未接线")
         }
         book.removeAllBookType()
@@ -201,7 +202,7 @@ object WebBook {
                 canReName = canReName
             )
         }
-        return book
+        book
     }
 
     /**
@@ -237,14 +238,14 @@ object WebBook {
         bookSource: BookSourceContract,
         book: Book,
         runPerJs: Boolean = false
-    ): Result<List<BookChapter>> {
+    ): Result<List<BookChapter>> = withJsLibraryRequest(bookSource) {
         if (bookSource.isJsSource()) {
-            return WebBookBridge.jsSource?.getChapterListAwait(bookSource, book)
+            return@withJsLibraryRequest WebBookBridge.jsSource?.getChapterListAwait(bookSource, book)
                 ?: throw NoStackTraceException("JS 书源代理未接线")
         }
         book.removeAllBookType()
         book.addType(bookSource.getBookType())
-        return kotlin.runCatching {
+        kotlin.runCatching {
             if (runPerJs) {
                 runPreUpdateJs(bookSource, book).getOrThrow()
             }
@@ -317,21 +318,21 @@ object WebBook {
         bookChapter: BookChapter,
         nextChapterUrl: String? = null,
         needSave: Boolean = true
-    ): String {
+    ): String = withJsLibraryRequest(bookSource) {
         if (bookSource.isJsSource()) {
-            return WebBookBridge.jsSource?.getContentAwait(bookSource, book, bookChapter, nextChapterUrl, needSave)
+            return@withJsLibraryRequest WebBookBridge.jsSource?.getContentAwait(bookSource, book, bookChapter, nextChapterUrl, needSave)
                 ?: throw NoStackTraceException("JS 书源代理未接线")
         }
         if (bookSource.getContentRule().content.isNullOrEmpty()) {
             DebugBridge.log(bookSource.bookSourceUrl, "⇒正文规则为空,使用章节链接:${bookChapter.url}")
-            return bookChapter.url
+            return@withJsLibraryRequest bookChapter.url
         }
         if (bookChapter.isVolume && bookChapter.url.startsWith(bookChapter.title)) {
             DebugBridge.log(bookSource.bookSourceUrl, "⇒一级目录正文不解析规则")
             // 卷占位章正文恒为空串,排版层按空正文垂直居中卷名;tag(updateTime 规则结果)不作正文
-            return ""
+            return@withJsLibraryRequest ""
         }
-        return if (bookChapter.url == book.bookUrl && !book.tocHtml.isNullOrEmpty()) {
+        if (bookChapter.url == book.bookUrl && !book.tocHtml.isNullOrEmpty()) {
             BookContent.analyzeContent(
                 bookSource = bookSource,
                 book = book,
