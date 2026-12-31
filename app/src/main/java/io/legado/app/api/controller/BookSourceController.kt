@@ -38,7 +38,8 @@ object BookSourceController {
                     preserveUserState(bookSource)
                 }
                 appDb.bookSourceDao.insert(bookSource)
-                returnData.setData("")
+                // MCP 需要回传名称和 URL，复用已经解析的对象；普通 Web 接口仍返回空串。
+                returnData.setData(if (keepUserState) bookSource else "")
             }
         } else {
             returnData.setErrorMsg("转换源失败")
@@ -51,7 +52,7 @@ object BookSourceController {
      * 分组仅在新内容未声明时沿用旧值。
      */
     private fun preserveUserState(source: BookSource) {
-        appDb.bookSourceDao.getBookSource(source.bookSourceUrl)?.let { old ->
+        appDb.bookSourceDao.getBookSourcePart(source.bookSourceUrl)?.let { old ->
             source.enabled = old.enabled
             source.enabledExplore = old.enabledExplore
             source.customOrder = old.customOrder

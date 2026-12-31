@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder
 import com.google.gson.JsonParser
 import io.legado.app.constant.AppLog
 import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.BookSourcePart
 import org.htmlunit.corejs.javascript.Undefined
 import java.time.Instant
 import kotlin.math.abs
@@ -26,14 +27,14 @@ object McpFormat {
         return if (first == '{' || first == '[') "json" else "js"
     }
 
-    fun summarizeSources(sources: List<BookSource>, search: String?): List<Map<String, Any>> {
+    fun summarizeSources(sources: List<BookSourcePart>, search: String?): List<Map<String, Any>> {
         val summaries = sources.map {
             mapOf(
                 "bookSourceName" to it.bookSourceName,
                 "bookSourceUrl" to it.bookSourceUrl,
                 "bookSourceGroup" to (it.bookSourceGroup ?: ""),
                 "enabled" to it.enabled,
-                "isJsSource" to !it.mainJs.isNullOrEmpty(),
+                "isJsSource" to it.hasJs,
             )
         }
         if (search.isNullOrEmpty()) return summaries

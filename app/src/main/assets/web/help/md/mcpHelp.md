@@ -24,6 +24,8 @@ claude mcp add legado --scope user --transport http --header "Authorization: Bea
 
 当前共注册 29 个工具，全部复用 `/mcp` 端点，不另设独立 HTTP / WebSocket 接口。
 
+单次请求体上限为 **16 MiB**，按整个 JSON-RPC 请求编码后的 UTF-8 字节数计算（含转义字符和参数），超限返回 HTTP 413。`save_source` 的 `source` 参数仍为完整脚本或 JSON 字符串，`get_source` 返回完整 JSON，不按字符数截断。
+
 ### 书源、调试与运行环境（14 个）
 
 | 工具名 | 用途说明 |

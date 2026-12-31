@@ -35,7 +35,7 @@ import io.legado.app.utils.startService
 import io.legado.app.utils.stopService
 import io.legado.app.utils.toastOnUi
 import io.legado.app.web.mcp.McpToolServer
-import io.modelcontextprotocol.kotlin.sdk.server.mcpStreamableHttp
+import io.legado.app.web.mcp.installMcpHttp
 import splitties.init.appCtx
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -166,11 +166,7 @@ class McpService : BaseService() {
                             finish()
                         }
                     }
-                    // SDK 默认的 DNS-rebinding 防护只放行 localhost,拦掉局域网直连;
-                    // 信任模型与相邻端口的 WebService(无 Host 校验)一致,关闭之
-                    mcpStreamableHttp(enableDnsRebindingProtection = false) {
-                        McpToolServer.create()
-                    }
+                    installMcpHttp(McpToolServer::create)
                 }.also { it.start(wait = false) }
                 notificationList.clear()
                 notificationList.addAll(addressList.map { address ->

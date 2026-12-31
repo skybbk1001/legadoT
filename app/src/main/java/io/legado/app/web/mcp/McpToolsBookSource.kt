@@ -12,7 +12,6 @@ import io.legado.app.model.CheckSource
 import io.legado.app.model.Debug
 import io.legado.app.model.HttpRecord
 import io.legado.app.utils.GSON
-import io.legado.app.utils.fromJsonObject
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
@@ -63,20 +62,13 @@ internal fun Server.registerBookSourceTools() {
                 if (fmt != "js" && fmt != "json") {
                     return@addTool err("参数format必须为 js 或 json")
                 }
-                if (fmt == "js") {
-                    val saved = BookSourceController.saveJsSource(source).dataOrThrow() as BookSource
-                    ok("已保存(js):${saved.bookSourceName}\nbookSourceUrl: ${saved.bookSourceUrl}")
+                val result = if (fmt == "js") {
+                    BookSourceController.saveJsSource(source)
                 } else {
-                    BookSourceController.saveSource(source, keepUserState = true).dataOrThrow()
-                    val parsed = GSON.fromJsonObject<Map<String, Any>>(source).getOrNull()
-                    val name = parsed?.get("bookSourceName")?.toString() ?: ""
-                    val url = parsed?.get("bookSourceUrl")?.toString() ?: ""
-                    if (url.isNotEmpty()) {
-                        ok("已保存(json):$name\nbookSourceUrl: $url")
-                    } else {
-                        ok("已保存(json),但无法从源文本解析出 bookSourceUrl(保存本身已成功)")
-                    }
+                    BookSourceController.saveSource(source, keepUserState = true)
                 }
+                val saved = result.dataOrThrow() as BookSource
+                ok("已保存($fmt):${saved.bookSourceName}\nbookSourceUrl: ${saved.bookSourceUrl}")
             } catch (e: Exception) {
                 err(e.localizedMessage ?: e.toString())
             }
@@ -168,7 +160,7 @@ internal fun Server.registerBookSourceTools() {
         ) { request ->
             try {
                 val search = request.arguments.str("search")
-                val all = appDb.bookSourceDao.all
+                val all = appDb.bookSourceDao.allPart
                 if (all.isEmpty()) {
                     ok("(App 内无书源)")
                 } else {
@@ -196,7 +188,7 @@ internal fun Server.registerBookSourceTools() {
                     ?: return@addTool err("参数url不能为空")
                 val bs = appDb.bookSourceDao.getBookSource(url)
                     ?: return@addTool err("未找到源，请检查书源地址")
-                ok(McpFormat.truncate(McpFormat.prettyJson(GSON.toJson(bs)), 200_000))
+                ok(GSON.toJson(bs))
             } catch (e: Exception) {
                 err(e.localizedMessage ?: e.toString())
             }

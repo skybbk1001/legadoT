@@ -1,12 +1,15 @@
 package io.legado.app.data.dao
 
+import android.database.sqlite.SQLiteBlobTooBigException
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.sqlite.db.SupportSQLiteQuery
 import io.legado.app.constant.AppPattern
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookSourcePart
@@ -158,7 +161,13 @@ interface BookSourceDao {
     fun getEnabledByType(type: Int): List<BookSource>
 
     @Query("select * from book_sources where enabled = 1 and bookSourceUrl = :baseUrl")
-    fun getBookSourceAddBook(baseUrl: String): BookSource?
+    fun getEnabledRow(baseUrl: String): BookSource?
+
+    fun getBookSourceAddBook(baseUrl: String): BookSource? = try {
+        getEnabledRow(baseUrl)
+    } catch (_: SQLiteBlobTooBigException) {
+        readLargeSource(baseUrl)?.takeIf { it.enabled }
+    }
 
     @get:Query(
         """select bp.* 
@@ -174,7 +183,15 @@ interface BookSourceDao {
     val noGroup: List<BookSource>
 
     @get:Query("select * from book_sources order by customOrder asc")
+    val allRows: List<BookSource>
+
     val all: List<BookSource>
+        get() = try {
+            allRows
+        } catch (_: SQLiteBlobTooBigException) {
+            // 全量备份不能因为其中一个大书源而失败。
+            allPart.mapNotNull { getBookSource(it.bookSourceUrl) }
+        }
 
     @get:Query("select * from book_sources_part order by customOrder asc")
     val allPart: List<BookSourcePart>
@@ -223,7 +240,34 @@ interface BookSourceDao {
     val allEnabledGroupsUnProcessed: List<String>
 
     @Query("select * from book_sources where bookSourceUrl = :key")
-    fun getBookSource(key: String): BookSource?
+    fun getSourceRow(key: String): BookSource?
+
+    fun getBookSource(key: String): BookSource? = try {
+        getSourceRow(key)
+    } catch (_: SQLiteBlobTooBigException) {
+        readLargeSource(key)
+    }
+
+    // 只在系统窗口装不下整行时分块，事务保证各块来自同一版书源。
+    @Transaction
+    fun readLargeSource(key: String): BookSource? {
+        val source = getSourceMetadata(key) ?: return null
+        return restoreSourceText(source)
+    }
+
+    @Query("""select bookSourceUrl, bookSourceName, bookSourceGroup, bookSourceType,
+        customOrder, enabled, enabledExplore, enabledCookieJar, lastUpdateTime, respondTime,
+        weight, eventListener, customButton, null as bookUrlPattern, null as jsLib,
+        null as concurrentRate, null as header, null as loginUrl, null as loginUi,
+        null as loginCheckJs, null as coverDecodeJs, null as bookSourceComment,
+        null as variableComment, null as exploreUrl, null as exploreScreen, null as searchUrl,
+        null as ruleExplore, null as ruleSearch, null as ruleBookInfo, null as ruleToc,
+        null as ruleContent, null as ruleReview, null as mainJs
+        from book_sources where bookSourceUrl = :key""")
+    fun getSourceMetadata(key: String): BookSource?
+
+    @RawQuery
+    fun sourceChunk(query: SupportSQLiteQuery): ByteArray?
 
     @Query("select * from book_sources_part where bookSourceUrl = :key")
     fun getBookSourcePart(key: String): BookSourcePart?

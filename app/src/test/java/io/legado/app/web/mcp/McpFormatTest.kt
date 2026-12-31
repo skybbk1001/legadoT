@@ -2,6 +2,7 @@ package io.legado.app.web.mcp
 
 import io.legado.app.constant.AppLog
 import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.BookSourcePart
 import org.htmlunit.corejs.javascript.Undefined
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -19,8 +20,8 @@ class McpFormatTest {
 
     @Test
     fun summarizeFilterAndShape() {
-        val a = BookSource(bookSourceName = "起点", bookSourceUrl = "https://a.test")
-        val b = BookSource(bookSourceName = "笔趣", bookSourceUrl = "https://b.test")
+        val a = BookSourcePart(bookSourceName = "起点", bookSourceUrl = "https://a.test")
+        val b = BookSourcePart(bookSourceName = "笔趣", bookSourceUrl = "https://b.test", hasJs = true)
         val all = McpFormat.summarizeSources(listOf(a, b), null)
         assertEquals(2, all.size)
         assertEquals("起点", all[0]["bookSourceName"])
@@ -28,6 +29,7 @@ class McpFormatTest {
         val hit = McpFormat.summarizeSources(listOf(a, b), "b.test")
         assertEquals(1, hit.size)
         assertEquals("https://b.test", hit[0]["bookSourceUrl"])
+        assertEquals(true, hit[0]["isJsSource"])
     }
 
     @Test
