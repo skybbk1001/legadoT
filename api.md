@@ -336,6 +336,8 @@ claude mcp add legado --scope user --transport http --header "Authorization: Bea
 
 当前注册工具 29 个:
 
+单次请求体上限为 **16 MiB**（按整个 JSON-RPC 请求编码后的 UTF-8 字节数计算，超限返回 HTTP 413）；`save_source` 支持直接提交完整大书源，`get_source` 返回完整 JSON，不按字符数截断。
+
 - 书源:save_source / debug_source / list_sources / get_source / delete_sources / check_source
 - 日志:get_http_logs / get_http_log / set_http_log_recording / get_app_logs
 - 运行时:eval_js / get_cookies / set_cookie / clear_cookies

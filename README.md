@@ -28,7 +28,7 @@
 
 ### 书源生态与登录
 * **JS 书源**：使用单个 `.js` 脚本提供 `search` / `getChapters` / `getContent` 等函数，支持发现、登录、文件源与段评；配套 CodeMirror 编辑器、单文件 `.js` 导出分享及专属规范文档（[JS 书源规范](app/src/main/assets/web/help/md/jsSourceHelp.md)）。
-* **JS 引擎升级**：内置 `htmlunit-core-js`（支持 `let`/`const`、箭头函数、模板字符串、解构、剩余参数等 ES6+ 语法）与 `CryptoJS`；书源加密兼容层改用 Android/JDK 原生加密 API。
+* **JS 引擎升级与 WASM 扩展**：内置 `htmlunit-core-js`（`5.3.0-legado.5`，支持 `let`/`const`、箭头函数、模板字符串、解构、剩余参数等 ES6+ 语法）与 `CryptoJS`，`jsLib` 按业务请求隔离变量、复用编译结果并支持 `source.refreshJSLib()`；新增实验性 `java.wasm`（基于 WAMR Fast Interpreter），支持在受限沙箱内调用 `.wasm` 算法模块（详见 [JS 扩展 API](app/src/main/assets/web/help/md/jsHelp.md)）；书源加密兼容层改用 Android/JDK 原生加密 API。
 * **登录 UI v2 与代理网页登录**：支持状态循环、倒计时、下拉选择、toggle 开关及清除凭据；支持独立进程代理网页登录与代理认证。
 * **书源网页会话与回调事件**：可信书源网页会话支持访问全局缓存、书源数据与登录凭据；`callBackJs` 可监听 17 种用户交互事件并执行自定义 JS。
 * **规则与 RSS 增强**：URL 参数支持 `timeout` / `followRedirects` / `resolveIp`，`java.get/post/head` 支持 JSON 字符串请求头；新增 `java.showBrowser` / `copyText` / `singleFlight` / `lock` / `tick`；支持 RSS 远程搜索、单对象导入及 `java.open("sort", ...)`。
@@ -68,7 +68,7 @@
 ## 致谢（核心开源依赖）
 
 * `org.jsoup:jsoup` / `cn.wanghaomiao:JsoupXpath` / `com.jayway.jsonpath:json-path`
-* `htmlunit-core-js`（ES6+ Rhino 运行时）
+* `htmlunit-core-js`（ES6+ Rhino 运行时） / `wasm-micro-runtime`（WAMR Fast Interpreter）
 * `com.squareup.okhttp3:okhttp` / `io.ktor:*` / `io.modelcontextprotocol:kotlin-sdk`
 * `androidx.media3:media3-exoplayer` / `com.github.bumptech.glide:glide`
 * `org.nanohttpd:nanohttpd` / `org.nanohttpd:nanohttpd-websocket`

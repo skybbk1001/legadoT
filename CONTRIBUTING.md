@@ -83,13 +83,13 @@ python3 .github/scripts/check_read_records.py
 
 ### 书源 WASM 原生运行时
 
-WASM 使用 WAMR `WAMR-2.4.6`（commit `0fa421193212b3fb45c7f59ec53662cc2851fcc7`）。Android 构建固定使用 NDK `28.2.13676358`、CMake `3.22.1` 和 API 26；CI 会安装工具链并缓存该版本源码。首次本地构建需安装对应 Android SDK 包：
+WASM 运行时固定使用 WAMR `WAMR-2.4.6`（commit `0fa421193212b3fb45c7f59ec53662cc2851fcc7`）。Android 构建在 `app/build.gradle` 中固定使用 NDK `28.2.13676358`、CMake `3.22.1` 和 API 26；CI 直接使用 runner 预装的 Android SDK `sdkmanager` 安装上述工具链并缓存该版本源码。首次本地构建需安装对应 Android SDK 包：
 
 ```bash
 sdkmanager "ndk;28.2.13676358" "cmake;3.22.1"
 ```
 
-Gradle 首次构建时会将精确 WAMR checkout 放到被忽略的 `wasm-micro-runtime`，之后离线构建复用该目录。也可通过 `-PWAMR_SOURCE_DIR=/path/to/wasm-micro-runtime` 指向已缓存 checkout；配置阶段会校验 HEAD 必须与上面 SHA 完全一致。JVM WASM 单测会自动构建桌面 JNI `.so`，不用手动复制二进制；Android 产物随对应 ABI 的 APK 打包。
+Gradle 首次构建时会将精确 WAMR checkout 放到已被 `.gitignore` 忽略的 `wasm-micro-runtime`，之后离线构建复用该目录。也可通过 Gradle 属性 `-PWAMR_SOURCE_DIR=/path/to/wasm-micro-runtime` 或同名环境变量 `WAMR_SOURCE_DIR` 指向已缓存 checkout；配置阶段会校验 HEAD 必须与上述 SHA 完全一致。桌面 JVM WASM 单测依赖本机 C 编译工具链（`gcc`/`clang` 与 `make`）及 Android SDK 的 CMake `3.22.1`，构建时会自动编译桌面 JNI `.so`，无需手动复制二进制；Android `.so` 产物随对应 ABI 的 APK 打包。
 
 ```bash
 ./gradlew :app:testAppDebugUnitTest

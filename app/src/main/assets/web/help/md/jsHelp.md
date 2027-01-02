@@ -372,37 +372,52 @@ java.readTxtFile(path: String): String
 java.deleteFile(path: String)
 ```
 
-- WebAssembly（实验性）
+### [WebAssembly（实验性）](https://github.com/skybbk1001/legadoT/blob/master/app/src/main/java/io/legado/app/help/wasm/WasmJsApi.kt)
 
-  书源 JS 可通过 WAMR Fast Interpreter 调用受限 WASM 导出。WASM 代码不提供 WASI、文件/网络/环境变量或 Java 宿主导入；仅能通过下面的数值和线性内存 API 交换数据。模块实例和内存按 JS 请求隔离，请求结束会自动关闭，`close()` 可提前释放。
+> 书源 JS 可通过内置 WAMR Fast Interpreter（`java.wasm`）调用受限 WASM 导出函数。WASM 模块不提供 WASI、文件/网络/环境变量或任何 Java 宿主导入，仅能通过下方数值与线性内存 API 交换数据。模块实例与线性内存按单次 JS 请求隔离，请求结束自动关闭，也可随时调用 `close()` 提前释放。
 
 ```js
-// 下载到应用受控缓存路径，然后加载
+// 1) 从应用缓存目录加载（仅允许 android/data/{package}/cache/ 内相对路径，禁止 .. 越界）
 var wasmPath = java.downloadFile("https://example.com/algorithm.wasm");
 var wasmModule = java.wasm.load(wasmPath);
-var result = wasmModule.callI32("add", 20, 22); // WASM export: (i32, i32) -> i32
 
-// 也可从小型内联模块加载：loadBase64(base64) / loadBytes(byteArray)
+// 2) 也可从内联数据加载：loadBase64(标准 Base64，不含换行/空白) 或 loadBytes(ByteArray)
+var inlineByB64 = java.wasm.loadBase64(cleanStandardBase64);
 var binary = java.base64DecodeToByteArray(base64Text);
-var inlineModule = java.wasm.loadBytes(binary);
+var inlineByBytes = java.wasm.loadBytes(binary);
 
-var sum64 = wasmModule.callI64("add64", "9007199254740997", "2"); // 返回十进制字符串
-var f = wasmModule.callF64("calc", 1.25, 2.0);
-wasmModule.callVoid("reset");
-var exports = wasmModule.exports();
-var byteCount = wasmModule.memorySize();
-wasmModule.writeUtf8(256, "hello");
-var text = wasmModule.readUtf8(256, 5);
-var out = wasmModule.callString("transform", "书源输入");
-var json = wasmModule.callJson("transform_json", { query: "book" });
+// 低层标量调用
+var sum32 = wasmModule.callI32("add", 20, 22);                         // (i32, i32) -> i32
+var sum64 = wasmModule.callI64("add64", "9007199254740997", "2");      // (i64, i64) -> i64（返回十进制字符串）
+var f32 = wasmModule.callF32("addf32", 1.5, 2.5);                      // (f32, f32) -> f32
+var f64 = wasmModule.callF64("calc", 1.25, 2.0);                       // (f64, f64) -> f64
+wasmModule.callVoid("reset");                                          // (...) -> void
+
+// 导出查询与线性内存读写
+var exports = wasmModule.exports();                                    // 仅返回函数导出名数组
+var byteCount = wasmModule.memorySize();                               // 当前线性内存字节数
+var written = wasmModule.writeUtf8(256, "hello");                      // 返回写入字节数
+var text = wasmModule.readUtf8(256, written);
+wasmModule.writeBytes(512, java.strToBytes("abc"));                    // 返回写入字节数
+var raw = wasmModule.readBytes(512, 3);                                // 返回 ByteArray
+
+// 高层字节 / 字符串 / JSON ABI
+var outBytes = wasmModule.callBytes("transform", java.strToBytes("data"));
+var outText = wasmModule.callString("transform", "书源输入");
+var outObj = wasmModule.callJson("transform_json", { query: "book" }); // Gson 反序列化结果
+// 如需原生 JS 对象，可用 JSON.parse(wasmModule.callString("transform_json", JSON.stringify({ query: "book" })))
+
 wasmModule.close();
 ```
 
-  低层方法为 `callI32/callI64/callF32/callF64/callVoid(name, ...args)`；参数与导出函数的 WASM 类型必须完全匹配，单次最多 16 个参数。JS Number 可精确表示的整数可传给 I32；I64 参数推荐传十进制字符串，I64 返回值始终是十进制字符串，避免 JavaScript 53 位精度丢失。`readBytes(offset,length)`、`writeBytes(offset,bytes)`、`readUtf8(offset,length)`、`writeUtf8(offset,text)` 均对线性内存做越界检查。`exports()` 只返回函数导出名。
-
-  高层字节 ABI：模块导出 `alloc(i32)->i32`、`dealloc(i32)->void` 和业务函数 `(inputPtr:i32,inputLen:i32)->i64`；业务返回值按位打包为 `((outputPtr as u32) << 32) | (outputLen as u32)`。SDK 分配/写入输入、调用业务函数、校验并读取输出，最后在 `finally` 调用 `dealloc(inputPtr)`；若输出指针不同于输入指针，也会调用 `dealloc(outputPtr)`。输入/输出最多 8 MiB，模块必须保证返回的 ptr/len 落在当前线性内存范围内。`callBytes` 返回 ByteArray；`callString` 使用严格 UTF-8；`callJson` 传入/返回 JSON。
-
-  Rust (`wasm32-unknown-unknown`) 可实现同一 ABI；示例使用线性内存中的固定缓冲区，实际算法应自行检查容量并管理 allocator：
+- **低层调用规则**：`callI32` / `callI64` / `callF32` / `callF64` / `callVoid(name, ...args)` 每次最多传 16 个参数，且参数个数与 WASM 导出签名必须完全匹配。
+  - `callI32` / `callI64` / `callF32` / `callF64` 会把全部参数按各自标量类型校验转换：`callI32` 要求 32 位有符号整数；`callI64` 接受十进制字符串或 JS 安全整数（`|n| <= 9007199254740991`），返回值始终为十进制字符串，避免 JavaScript 53 位精度丢失。
+  - `callVoid` 按实参映射类型（32 位整数→`i32`，其余浮点数→`f64`，十进制字符串→`i64`）；若函数带返回值且参数类型混合，推荐改用线性内存或高层字节 ABI。
+  - `readBytes(offset, length)`、`writeBytes(offset, bytes)`、`readUtf8(offset, length)`、`writeUtf8(offset, text)` 均做线性内存越界检查；`writeBytes` / `writeUtf8` 返回实际写入字节数；`readUtf8` 使用严格 UTF-8 解码。`exports()` 仅返回函数类型的导出名。
+- **高层字节 ABI**：模块需导出 `alloc(i32)->i32`、`dealloc(i32)->void` 及业务函数 `(inputPtr:i32, inputLen:i32)->i64`；业务返回值按位打包为 `((outputPtr as u32) << 32) | (outputLen as u32)`。
+  - 非空输入时 `alloc` 必须返回大于 `0` 的合法偏移（返回 `0` 或负数会被拒绝）。运行时先分配并写入输入、调用业务函数、校验边界并读取输出，最后在 `finally` 中调用 `dealloc(inputPtr)`；若 `outputPtr != inputPtr` 也会调用 `dealloc(outputPtr)`。
+  - 输入与输出上限均为 8 MiB，模块必须确保返回区间落在当前线性内存范围内。`callBytes` 返回 `ByteArray`；`callString` 使用严格 UTF-8；`callJson` 经 Gson 序列化入参并反序列化返回值为 Java Map/List/基础类型（如需原生 JS 对象请配合 `JSON.parse(wasmModule.callString(...))`）。
+- **Rust (`wasm32-unknown-unknown`) 最小示例**（演示同一 ABI，实际算法应按需检查容量并管理内存分配）：
 
 ```rust
 use core::ptr;
@@ -419,7 +434,12 @@ use core::ptr;
 rustc --target wasm32-unknown-unknown --crate-type cdylib -C opt-level=z -C panic=abort echo.rs -o echo.wasm
 ```
 
-  沙箱限制：WASM 二进制最大 4 MiB；最多一个非共享 32-bit memory，最大 128 页（8 MiB，包含 `memory.grow`）；最多一个 table 且必须声明不超过 4096 项的最大值；native stack 96 KiB、WAMR host-managed heap 0；每次默认最多 50,000,000 条指令且墙钟超时 2 秒。模块不能含 imports、start section、WASI 或隐式初始化导出；超时/取消会终止该实例并使其不可复用。每个 JS 请求最多加载 16 个实例，同时全进程最多保留 16 个 native 实例（按单实例 8 MiB 上限，限制最坏线性内存总量为 128 MiB）；native 端以输入内容 SHA-256 + 长度缓存最多 8 个已解析模块、总 binary 16 MiB，实例和线性内存不会共享。仅加载可信任来源的算法模块，并自行校验远程 WASM 的来源/哈希。
+- **沙箱与资源限制**：
+  - 模块体积限制为 1 字节～4 MiB（仅支持 WASM v1）；最多声明 1 个非共享 32-bit 线性内存，最大 128 页（8 MiB，含 `memory.grow`）；最多声明 1 个 table 且必须显式声明不超过 4096 项的上限；调用栈 96 KiB，WAMR host-managed heap 为 0。
+  - 禁止包含 imports、`start` section、WASI，以及隐式初始化导出（`__post_instantiate`、`__wasm_call_ctors`、`_initialize`）。
+  - 单次调用默认最多执行 50,000,000 条指令且墙钟超时 2 秒；触发超时或协程取消后会终止该实例，使其不可再复用（需重新加载）。
+  - 每个 JS 请求最多同时持有 16 个实例，全进程上限 16 个活跃实例（线性内存最坏总占用不超过 128 MiB）；底层按内容 SHA-256 + 长度缓存最多 8 个已解析不可变模块（总计 16 MiB），各实例与线性内存严格隔离。
+  - 安全建议：仅加载可信来源的算法模块，远程下载 `.wasm` 时请自行校验来源或 SHA-256 哈希。
 
 ### [js加解密类](https://github.com/skybbk1001/legadoT/blob/master/shared/src/commonMain/kotlin/io/legado/app/help/JsEncodeUtils.kt) 部分函数
 

@@ -18,7 +18,7 @@ An enhanced Android fork of open-source [Legado](https://github.com/gedoor/legad
 
 ## Core Features
 
-* **Custom Book & RSS Sources**: Declarative CSS / XPath / JSONPath / Regex / JS rules plus single-file JS sources (`search`, `getChapters`, `getContent`, `explore`, `login`, `getReviewSummary`/`getReviewDetail`).
+* **Custom Book & RSS Sources**: Declarative CSS / XPath / JSONPath / Regex / JS rules plus single-file JS sources (`search`, `getChapters`, `getContent`, `explore`, `login`, `getReviewSummary`/`getReviewDetail`), request-isolated `jsLib`, and experimental sandboxed WebAssembly (`java.wasm` powered by WAMR Fast Interpreter).
 * **Local E-Books**: Supports **TXT**, **EPUB**, **UMD**, **PDF**, **MOBI**, **AZW3**, and **AZW** with customizable TOC rules and WebDAV book sync.
 * **Customizable Reader**: Custom fonts (TTF/OTF), 15+ preset MD3 themes with dynamic color (Android 12+), day/night palettes, text highlights & regex highlight rules, custom text selection action bar, header/footer templates, and multiple page animations.
 * **Text-to-Speech & Audio**: System TTS and custom HttpTTS engines (`jsLib`, CookieJar), media-session chapter switching, per-book playback speed presets (`0.5x`–`3x`), intro/outro skip, floating capsule controls, and stop-by-chapter timer.

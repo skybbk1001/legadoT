@@ -240,7 +240,7 @@ function getReviewDetail(chapter, book, paraIndex, paraData, page) {
 
 ## 运行环境与语法边界
 
-* **可用绑定**：阶段函数运行在独立隔离作用域内，可直接访问 `java`（`java.ajax`/`java.get`/`java.post`/`java.head`/`java.showBrowser`/`java.log` 等）、`source`、`cookie`、`cache`、`baseUrl`、`CryptoJS`，且各函数形参（`key`、`page`、`book`、`chapter`、`nextChapterUrl` 等）同时注入同名绑定；`jsLib` 中定义的辅助函数如需这些参数须显式传参。
+* **可用绑定**：阶段函数运行在独立隔离作用域内，可直接访问 `java`（`java.ajax`/`java.get`/`java.post`/`java.head`/`java.wasm`/`java.showBrowser`/`java.log` 等）、`source`、`cookie`、`cache`、`baseUrl`、`CryptoJS`，且各函数形参（`key`、`page`、`book`、`chapter`、`nextChapterUrl` 等）同时注入同名绑定；`jsLib` 中定义的辅助函数如需这些参数须显式传参。
 * **Java 字符串互操作**：`key` 等裸参数是原生 JS 字符串；`book.bookUrl`、`chapter.url`、Jsoup `.text()` / `.attr()`、`java.ajax()` 等返回值为 Java 包装字符串（`typeof` 为 `"object"`、空串在布尔判断中为真值、正则 `replace` 可能报重载不明确）。用作 JS 正则、判空或 `===` 比较前，请先用 `String(val)` 转换。
 * **并发与持久化**：并发由协程层调度，函数按同步写法编写即可；同一书源的多个函数可能并发执行，切勿在顶层可变变量中保存跨调用状态——跨请求缓存请用 `cache.put/get` 或 `source.setVariable/getVariable`。
 * **ES6+ 语法边界**：基于 Rhino（`htmlunit-core-js`），支持 `let`/`const`、箭头函数、模板字符串、`for-of`、解构与剩余解构、`默认参数`/`剩余参数`、数组/对象字面量展开（`[...arr]`/`{...obj}`）、可选链 `?.`、空值合并 `??`；**不支持** `class`、`async`/`await`、`Promise`（无事件循环）、函数调用展开 `f(...arr)` 与 `import`/`export`。
