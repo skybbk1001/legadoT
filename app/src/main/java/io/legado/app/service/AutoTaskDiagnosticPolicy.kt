@@ -18,8 +18,8 @@ internal object AutoTaskDiagnosticPolicy {
         private val quietWindowMs: Long = 60 * 60 * 1_000L,
         private val maxKeys: Int = 128,
     ) {
-        private data class Key(val serviceId: String, val event: String, val normalized: String)
-        private data class Pending(val firstAt: Long, var lastAt: Long, var suppressed: Long)
+        private data class Key(val serviceId: String, val event: String, val scope: String, val normalized: String)
+        private data class Pending(val firstAt: Long, var lastAt: Long, var suppressed: Long, val context: String)
 
         private val pending = LinkedHashMap<Key, Pending>(16, 0.75f, true)
 
@@ -47,10 +47,12 @@ internal object AutoTaskDiagnosticPolicy {
             }
 
             // A changed normalized plan is immediately observable and closes the old count.
-            val sameServiceEvent = pending.keys.filter { it.serviceId == entry.serviceId && it.event == entry.event }
+            val sameServiceEvent = pending.keys.filter {
+                it.serviceId == entry.serviceId && it.event == entry.event && it.scope == key.scope
+            }
             sameServiceEvent.forEach { old -> pending.remove(old)?.let { summary(old, it)?.let(result::add) } }
             result += entry
-            pending[key] = Pending(entry.at, entry.at, 0)
+            pending[key] = Pending(entry.at, entry.at, 0, summaryContext(entry.details))
             while (pending.size > maxKeys) {
                 val eldest = pending.entries.iterator().next()
                 pending.remove(eldest.key)
@@ -66,23 +68,45 @@ internal object AutoTaskDiagnosticPolicy {
             .also { pending.clear() }
 
         private fun summary(key: Key, value: Pending): Entry? =
-            if (value.suppressed == 0L) null else Entry(key.serviceId, key.event, "suppressed=${value.suppressed}", value.lastAt)
+            if (value.suppressed == 0L) null else Entry(
+                key.serviceId,
+                key.event,
+                listOf(value.context, "suppressed=${value.suppressed}").filter { it.isNotEmpty() }.joinToString(" "),
+                value.lastAt,
+            )
 
         private fun keyOf(entry: Entry): Key? {
             if (!publishableProbe(entry.event)) return null
+            val scope: String
             val normalized = when (entry.event) {
-                "alarm.repair_skipped" -> fields(entry.details, "reason", "why", "primaryAt", "recoveryAt", "needsRecovery")
-                "alarm.continuation_skipped" -> fields(entry.details, "reason", "why", "plannedNext")
-                "recovery.execution_resumed", "recovery.worker_enter" -> "event"
+                "alarm.repair_skipped" -> {
+                    scope = field(entry.details, "reason")
+                    fields(entry.details, "reason", "why", "primaryAt", "recoveryAt", "needsRecovery")
+                }
+                "alarm.continuation_skipped" -> {
+                    scope = field(entry.details, "reason")
+                    fields(entry.details, "reason", "why", "plannedNext")
+                }
+                "recovery.execution_resumed", "recovery.worker_enter" -> {
+                    scope = "event"
+                    "event"
+                }
                 else -> return null
             }
-            return Key(entry.serviceId, entry.event, normalized)
+            return Key(entry.serviceId, entry.event, scope, normalized)
         }
 
         private fun publishableProbe(event: String): Boolean = event in silentEvents
 
         private fun fields(details: String, vararg names: String): String = names.joinToString("|") { name ->
-            "$name=${Regex("(?:^|\\s)$name=([^\\s]+)").find(details)?.groupValues?.get(1).orEmpty()}"
+            "$name=${field(details, name)}"
         }
+
+        private fun summaryContext(details: String): String = listOf("reason", "why")
+            .mapNotNull { name -> field(details, name).takeIf { it.isNotEmpty() }?.let { "$name=$it" } }
+            .joinToString(" ")
+
+        private fun field(details: String, name: String): String =
+            Regex("(?:^|\\s)$name=([^\\s]+)").find(details)?.groupValues?.get(1).orEmpty()
     }
 }

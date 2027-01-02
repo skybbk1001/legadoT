@@ -29,7 +29,10 @@ class AutoTaskDiagnosticPolicyTest {
         assertEquals(1, folder.accept(repair(at = 10_000)).size)
         repeat(3) { assertTrue(folder.accept(repair(at = 11_000L + it)).isEmpty()) }
         val flushed = folder.accept(entry("alarm.scheduled", at = 12_000))
-        assertEquals(listOf("alarm.repair_skipped:suppressed=3", "alarm.scheduled:ok"), flushed.map { "${it.event}:${it.details}" })
+        assertEquals(
+            listOf("alarm.repair_skipped:reason=workmanager why=plan_pending suppressed=3", "alarm.scheduled:ok"),
+            flushed.map { "${it.event}:${it.details}" },
+        )
     }
 
     @Test
@@ -38,10 +41,30 @@ class AutoTaskDiagnosticPolicyTest {
         folder.accept(repair(at = 100))
         assertTrue(folder.accept(repair(at = 101)).isEmpty())
         folder.accept(repair(primary = 201, recovery = 300, at = 101)).also { released ->
-            assertEquals("suppressed=1", released.first().details)
+            assertEquals("reason=workmanager why=plan_pending suppressed=1", released.first().details)
             assertEquals(1, released.count { it.event == "alarm.repair_skipped" && it.details.contains("primaryAt=201") })
         }
         assertTrue(folder.accept(repair(primary = 201, recovery = 300, at = 102)).isEmpty())
+    }
+
+    @Test
+    fun interleavedRepairReasonsFoldIndependentlyAndKeepSummaryContext() {
+        val folder = AutoTaskDiagnosticPolicy.Folder()
+        assertEquals(1, folder.accept(repair(reason = "execution_resumed", at = 100)).size)
+        assertEquals(1, folder.accept(repair(reason = "workmanager", at = 101)).size)
+        repeat(2) { offset ->
+            assertTrue(folder.accept(repair(reason = "execution_resumed", at = 102L + offset * 2)).isEmpty())
+            assertTrue(folder.accept(repair(reason = "workmanager", at = 103L + offset * 2)).isEmpty())
+        }
+
+        val flushed = folder.accept(entry("alarm.scheduled", at = 110))
+        assertEquals(
+            setOf(
+                "reason=execution_resumed why=plan_pending suppressed=2",
+                "reason=workmanager why=plan_pending suppressed=2",
+            ),
+            flushed.filter { it.event == "alarm.repair_skipped" }.map { it.details }.toSet(),
+        )
     }
 
     @Test
@@ -71,8 +94,8 @@ class AutoTaskDiagnosticPolicyTest {
         }
     }
 
-    private fun repair(primary: Long = 200, recovery: Long = 300, at: Long) = entry(
-        "alarm.repair_skipped", "reason=workmanager why=plan_pending primaryAt=$primary recoveryAt=$recovery needsRecovery=false", at,
+    private fun repair(primary: Long = 200, recovery: Long = 300, at: Long, reason: String = "workmanager") = entry(
+        "alarm.repair_skipped", "reason=$reason why=plan_pending primaryAt=$primary recoveryAt=$recovery needsRecovery=false", at,
     )
 
     private fun worker(at: Long) = entry("recovery.worker_enter", "attempt=0", at)
