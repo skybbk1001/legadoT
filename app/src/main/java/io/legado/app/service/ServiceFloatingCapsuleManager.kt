@@ -17,6 +17,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import io.legado.app.R
 import io.legado.app.constant.AppLog
@@ -24,7 +25,12 @@ import io.legado.app.constant.EventBus
 import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.theme.ThemeStore
+import io.legado.app.model.AudioPlay
+import io.legado.app.model.ReadAloud
+import io.legado.app.model.ReadBook
 import io.legado.app.ui.autoTask.AutoTaskActivity
+import io.legado.app.ui.book.audio.AudioPlayActivity
+import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.utils.defaultSharedPreferences
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.getPrefInt
@@ -69,10 +75,19 @@ internal object ServiceFloatingCapsuleManager {
     private var statusDot: TextView? = null
     private var summaryText: TextView? = null
     private var panelView: LinearLayout? = null
+    private var panelScrollView: MaxHeightScrollView? = null
+    private var readAloudSection: LinearLayout? = null
+    private var readAloudStatusText: TextView? = null
+    private var readAloudPauseButton: Button? = null
+    private var audioPlaySection: LinearLayout? = null
+    private var audioPlayStatusText: TextView? = null
+    private var audioPlayPauseButton: Button? = null
+    private var mcpSection: LinearLayout? = null
     private var mcpStatusText: TextView? = null
     private var copyMcpAddressButton: Button? = null
     private var startMcpButton: Button? = null
     private var stopMcpButton: Button? = null
+    private var autoTaskSection: LinearLayout? = null
     private var autoTaskStatusText: TextView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var expanded = false
@@ -158,6 +173,8 @@ internal object ServiceFloatingCapsuleManager {
             hasOverlayPermission = permission,
             mcpRunning = McpService.isRun,
             autoTaskEnabled = context.getPrefBoolean(PreferKey.autoTaskService),
+            readAloudRunning = BaseReadAloudService.isRun,
+            audioPlayRunning = AudioPlayService.isRun,
         )
 
         if (!permission) {
@@ -234,10 +251,19 @@ internal object ServiceFloatingCapsuleManager {
         statusDot = null
         summaryText = null
         panelView = null
+        panelScrollView = null
+        readAloudSection = null
+        readAloudStatusText = null
+        readAloudPauseButton = null
+        audioPlaySection = null
+        audioPlayStatusText = null
+        audioPlayPauseButton = null
+        mcpSection = null
         mcpStatusText = null
         copyMcpAddressButton = null
         startMcpButton = null
         stopMcpButton = null
+        autoTaskSection = null
         autoTaskStatusText = null
         layoutParams = null
         expanded = false
@@ -351,6 +377,83 @@ internal object ServiceFloatingCapsuleManager {
             }
         }
 
+        fun section(vararg children: View) = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            children.forEach { addView(it) }
+        }
+
+        val readStatus = statusText()
+        readAloudStatusText = readStatus
+        val readPause = action(context.getString(R.string.service_floating_capsule_pause)) {
+            if (BaseReadAloudService.pause) ReadAloud.resume(context) else ReadAloud.pause(context)
+            scheduleRefresh()
+        }
+        readAloudPauseButton = readPause
+        val readSection = section(
+            readStatus,
+            actionRow(
+                readPause,
+                action(context.getString(R.string.service_floating_capsule_previous_paragraph)) {
+                    ReadAloud.prevParagraph(context)
+                },
+                action(context.getString(R.string.service_floating_capsule_next_paragraph)) {
+                    ReadAloud.nextParagraph(context)
+                },
+            ),
+            actionRow(
+                action(context.getString(R.string.service_floating_capsule_back_to_reader)) {
+                    runCatching {
+                        context.startActivity(
+                            Intent(context, ReadBookActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                .putExtra("bookUrl", ReadBook.book?.bookUrl)
+                        )
+                    }
+                },
+                action(context.getString(R.string.service_floating_capsule_stop_read_aloud)) {
+                    ReadAloud.stop(context)
+                    scheduleRefresh()
+                },
+            ),
+        )
+        readAloudSection = readSection
+
+        val audioStatus = statusText()
+        audioPlayStatusText = audioStatus
+        val audioPause = action(context.getString(R.string.service_floating_capsule_pause)) {
+            if (AudioPlayService.pause) AudioPlay.resume(context) else AudioPlay.pause(context)
+            scheduleRefresh()
+        }
+        audioPlayPauseButton = audioPause
+        val audioSection = section(
+            audioStatus,
+            actionRow(
+                audioPause,
+                action(context.getString(R.string.service_floating_capsule_previous_chapter)) {
+                    AudioPlay.prev()
+                },
+                action(context.getString(R.string.service_floating_capsule_next_chapter)) {
+                    AudioPlay.next()
+                },
+            ),
+            actionRow(
+                action(context.getString(R.string.service_floating_capsule_back_to_audio)) {
+                    runCatching {
+                        context.startActivity(
+                            Intent(context, AudioPlayActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                .putExtra("bookUrl", AudioPlay.book?.bookUrl)
+                        )
+                    }
+                },
+                action(context.getString(R.string.service_floating_capsule_stop_audio)) {
+                    AudioPlay.stop()
+                    scheduleRefresh()
+                },
+            ),
+        )
+        audioPlaySection = audioSection
+
         val mcpStatus = statusText()
         mcpStatusText = mcpStatus
         val copyAddress = action(context.getString(R.string.service_floating_capsule_copy_address)) {
@@ -369,25 +472,24 @@ internal object ServiceFloatingCapsuleManager {
             scheduleRefresh()
         }
         stopMcpButton = stopMcp
-        val autoStatus = statusText()
-        autoTaskStatusText = autoStatus
-
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(mcpStatus)
-            addView(actionRow(
+        val mcp = section(
+            mcpStatus,
+            actionRow(
                 copyAddress,
                 action(context.getString(R.string.service_floating_capsule_copy_token)) {
                     // Token 只存在于这个同步调用的临时表达式中，不存成员、不显示、不日志。
                     context.sendToClip(McpService.ensureToken())
                 },
-            ))
-            addView(actionRow(
-                startMcp,
-                stopMcp,
-            ))
-            addView(autoStatus)
-            addView(actionRow(
+            ),
+            actionRow(startMcp, stopMcp),
+        )
+        mcpSection = mcp
+
+        val autoStatus = statusText()
+        autoTaskStatusText = autoStatus
+        val auto = section(
+            autoStatus,
+            actionRow(
                 action(context.getString(R.string.service_floating_capsule_task_manager)) {
                     context.startActivity(Intent(context, AutoTaskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 },
@@ -399,6 +501,30 @@ internal object ServiceFloatingCapsuleManager {
                     }
                     scheduleRefresh()
                 },
+            ),
+        )
+        autoTaskSection = auto
+
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            val body = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(readSection)
+                addView(audioSection)
+                addView(mcp)
+                addView(auto)
+            }
+            val scroll = MaxHeightScrollView(context).apply {
+                isFillViewport = false
+                addView(body, ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ))
+            }
+            panelScrollView = scroll
+            addView(scroll, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             ))
             addView(actionRow(
                 action(context.getString(R.string.service_floating_capsule_collapse)) { setExpanded(false) },
@@ -555,6 +681,11 @@ internal object ServiceFloatingCapsuleManager {
         val mcpRunning = McpService.isRun
         val autoEnabled = context.getPrefBoolean(PreferKey.autoTaskService)
         val autoRunning = AutoTaskService.isRun
+        val readAloudRunning = BaseReadAloudService.isRun
+        val readAloudPlaying = readAloudRunning && !BaseReadAloudService.pause
+        val audioPlayRunning = AudioPlayService.isRun
+        val audioPlayPlaying = audioPlayRunning && !AudioPlayService.pause
+        val mediaActive = readAloudRunning || audioPlayRunning
         val nextWake = AutoTaskScheduler.nextPlannedWakeAt(context)
         val nextWakeText = nextWake?.let {
             SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it))
@@ -566,15 +697,56 @@ internal object ServiceFloatingCapsuleManager {
             autoTaskEnabled = autoEnabled,
             autoTaskRunning = autoRunning,
             nextWakeTimeText = nextWakeText,
+            readAloudRunning = readAloudRunning,
+            readAloudPlaying = readAloudPlaying,
+            audioPlayRunning = audioPlayRunning,
+            audioPlayPlaying = audioPlayPlaying,
         ).ifBlank { "服务" }
 
         summaryText?.text = if (expanded) context.getString(R.string.service_floating_capsule_status) else label
         statusDot?.setTextColor(
             when {
-                mcpRunning || autoRunning -> Color.rgb(76, 217, 100)
-                autoEnabled -> Color.rgb(255, 184, 0)
+                mcpRunning || autoRunning || readAloudPlaying || audioPlayPlaying -> Color.rgb(76, 217, 100)
+                autoEnabled || readAloudRunning || audioPlayRunning -> Color.rgb(255, 184, 0)
                 else -> Color.LTGRAY
             }
+        )
+        readAloudSection?.visibility = if (readAloudRunning) View.VISIBLE else View.GONE
+        audioPlaySection?.visibility = if (audioPlayRunning) View.VISIBLE else View.GONE
+        mcpSection?.visibility = if (mcpRunning || !mediaActive) View.VISIBLE else View.GONE
+        autoTaskSection?.visibility = if (autoEnabled || !mediaActive) View.VISIBLE else View.GONE
+
+        readAloudPauseButton?.text = context.getString(
+            if (BaseReadAloudService.pause) R.string.service_floating_capsule_resume
+            else R.string.service_floating_capsule_pause
+        )
+        readAloudStatusText?.text = mediaStatusText(
+            context = context,
+            statusRes = if (BaseReadAloudService.pause) {
+                R.string.service_floating_capsule_read_aloud_paused
+            } else {
+                R.string.service_floating_capsule_read_aloud_playing
+            },
+            bookName = ReadBook.book?.name,
+            chapterTitle = ReadBook.curTextChapter?.title,
+            timeMinute = BaseReadAloudService.timeMinute,
+            chapterToStop = BaseReadAloudService.chapterToStop,
+        )
+        audioPlayPauseButton?.text = context.getString(
+            if (AudioPlayService.pause) R.string.service_floating_capsule_resume
+            else R.string.service_floating_capsule_pause
+        )
+        audioPlayStatusText?.text = mediaStatusText(
+            context = context,
+            statusRes = if (AudioPlayService.pause) {
+                R.string.service_floating_capsule_audio_paused
+            } else {
+                R.string.service_floating_capsule_audio_playing
+            },
+            bookName = AudioPlay.book?.name,
+            chapterTitle = AudioPlay.durChapter?.title,
+            timeMinute = AudioPlayService.timeMinute,
+            chapterToStop = AudioPlayService.chapterToStop,
         )
         mcpStatusText?.text = if (mcpRunning) {
             val address = McpService.hostAddress.takeIf(ServiceFloatingCapsulePolicy::isCopyableMcpUrl)
@@ -602,6 +774,30 @@ internal object ServiceFloatingCapsuleManager {
             nextWakeText != null -> context.getString(R.string.service_floating_capsule_task_next, nextWakeText)
             else -> context.getString(R.string.service_floating_capsule_task_enabled)
         }
+        panelScrollView?.maxHeight = ((safeBounds(context).bottom - safeBounds(context).top) * 0.68f)
+            .roundToInt()
+            .coerceAtLeast(dp(context, 120))
+        rootView?.post {
+            if (mounted && expanded) clampCurrentPosition(context)
+        }
+    }
+
+    private fun mediaStatusText(
+        context: Context,
+        statusRes: Int,
+        bookName: String?,
+        chapterTitle: String?,
+        timeMinute: Int,
+        chapterToStop: Int,
+    ): String {
+        val timerText = when {
+            timeMinute > 0 -> context.getString(R.string.service_floating_capsule_timer_minutes, timeMinute)
+            chapterToStop > 0 -> context.getString(R.string.service_floating_capsule_timer_chapters, chapterToStop)
+            else -> null
+        }
+        val subtitle = ServiceFloatingCapsulePolicy.formatMediaSubtitle(bookName, chapterTitle, timerText)
+        val status = context.getString(statusRes)
+        return if (subtitle.isBlank()) status else "$status\n$subtitle"
     }
 
     private fun copyMcpAddress(context: Context) {
@@ -696,4 +892,21 @@ internal object ServiceFloatingCapsuleManager {
 
     private fun readableForeground(backgroundColor: Int): Int =
         if (Color.luminance(backgroundColor) > 0.5) Color.BLACK else Color.WHITE
+
+    private class MaxHeightScrollView(context: Context) : ScrollView(context) {
+        var maxHeight: Int = Int.MAX_VALUE
+            set(value) {
+                field = value.coerceAtLeast(0)
+                requestLayout()
+            }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val limitedHeightSpec = if (maxHeight == Int.MAX_VALUE) {
+                heightMeasureSpec
+            } else {
+                View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST)
+            }
+            super.onMeasure(widthMeasureSpec, limitedHeightSpec)
+        }
+    }
 }
