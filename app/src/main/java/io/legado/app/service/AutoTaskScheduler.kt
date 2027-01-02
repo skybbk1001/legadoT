@@ -17,6 +17,7 @@ import io.legado.app.constant.IntentAction
 import io.legado.app.constant.PreferKey
 import io.legado.app.model.AutoTask
 import io.legado.app.receiver.AutoTaskAlarmReceiver
+import io.legado.app.ui.autoTask.AutoTaskActivity
 import io.legado.app.utils.CronSchedule
 import io.legado.app.utils.defaultSharedPreferences
 import io.legado.app.utils.getPrefBoolean
@@ -65,6 +66,7 @@ internal object AutoTaskScheduler {
                     prefs.getLong(KEY_PREFIX + "lastReceivedAt", 0),
                     prefs.getBoolean(KEY_PREFIX + "needsRecovery", false),
                     prefs.getBoolean(KEY_PREFIX + "installing", false),
+                    prefs.getBoolean(KEY_PREFIX + "useAlarmClock", false),
                 )
             },
             save = { state ->
@@ -75,11 +77,12 @@ internal object AutoTaskScheduler {
                     .putLong(KEY_PREFIX + "lastReceivedAt", state.lastReceivedAt)
                     .putBoolean(KEY_PREFIX + "needsRecovery", state.needsRecovery)
                     .putBoolean(KEY_PREFIX + "installing", state.installing)
+                    .putBoolean(KEY_PREFIX + "useAlarmClock", state.useAlarmClock)
                     .commit()
                 persisted
             },
             alarms = object : AutoTaskWakeController.Alarms {
-                override fun install(at: Long, generation: Long, recovery: Boolean) {
+                override fun install(at: Long, generation: Long, recovery: Boolean, useAlarmClock: Boolean) {
                     val manager = app.getSystemService(AlarmManager::class.java)
                         ?: error("AlarmManager unavailable")
                     val intent = alarmIntent(app, recovery).apply {
@@ -91,13 +94,35 @@ internal object AutoTaskScheduler {
                         if (recovery) RECOVERY_REQUEST else PRIMARY_REQUEST,
                         intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                     val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
-                    if (exact) {
+                    val alarmClockRequested = !recovery && useAlarmClock
+                    var mode: String
+                    var fallback: String? = null
+                    if (alarmClockRequested && exact) {
+                        val showIntent = PendingIntent.getActivity(
+                            app,
+                            PRIMARY_REQUEST,
+                            Intent(app, AutoTaskActivity::class.java),
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                        )
+                        try {
+                            manager.setAlarmClock(AlarmManager.AlarmClockInfo(at, showIntent), operation)
+                            mode = "alarm_clock"
+                        } catch (_: SecurityException) {
+                            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, operation)
+                            mode = "inexact"
+                            fallback = "security_exception"
+                        }
+                    } else if (exact) {
                         manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, operation)
+                        mode = "exact"
                     } else {
                         manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, operation)
+                        mode = "inexact"
+                        if (alarmClockRequested) fallback = "exact_alarm_permission"
                     }
                     log("alarm.scheduled", "kind=${if (recovery) "recovery" else "primary"} " +
-                        "generation=$generation triggerAt=$at exact=$exact")
+                        "generation=$generation triggerAt=$at mode=$mode useAlarmClock=$useAlarmClock" +
+                        (fallback?.let { " fallback=$it" } ?: ""))
                     cancelLegacy(app, manager)
                 }
 
@@ -133,12 +158,17 @@ internal object AutoTaskScheduler {
         val generation = control.snapshot().generation
         val rules = AutoTask.getRules()
         val now = System.currentTimeMillis()
-        val next = rules.asSequence().filter { it.enable }.mapNotNull {
-            CronSchedule.parse(it.cron?.trim().orEmpty())?.nextTimeAfter(now)
-        }.minOrNull()
+        val alarmClockIds = AutoTaskAlarmClockStore.getEnabledIds(context)
+        val next = AutoTaskAlarmClockPolicy.selectNextWake(rules, alarmClockIds, now)
         val coroutine = currentCoroutineContext()
         coroutine.ensureActive()
-        if (!control.publishPlan(generation, next, "cron") { coroutine.isActive }) return null
+        if (!control.publishPlan(
+                generation,
+                next?.triggerAt,
+                "cron",
+                useAlarmClock = next?.useAlarmClock == true,
+            ) { coroutine.isActive }
+        ) return null
         val state = control.snapshot()
         return state.primaryAt.takeIf { it > 0L } ?: state.recoveryAt.takeIf { it > 0L }
     }

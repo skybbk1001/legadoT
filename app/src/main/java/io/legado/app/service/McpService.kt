@@ -2,6 +2,10 @@ package io.legado.app.service
 
 import android.content.Context
 import android.content.Intent
+import android.app.ForegroundServiceStartNotAllowedException
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.ServiceCompat
 import androidx.core.app.NotificationCompat
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -17,6 +21,7 @@ import io.ktor.server.response.respondText
 import io.legado.app.R
 import io.legado.app.base.BaseService
 import io.legado.app.constant.AppConst
+import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.IntentAction
 import io.legado.app.constant.NotificationId
@@ -25,9 +30,11 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.receiver.NetworkChangedListener
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.getPrefInt
+import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.printOnDebug
+import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefString
 import io.legado.app.utils.sendToClip
 import io.legado.app.utils.servicePendingIntent
@@ -88,102 +95,191 @@ class McpService : BaseService() {
         }
     }
 
+    private val stateLock = Any()
     private var engine: EmbeddedServer<*, *>? = null
-    private var notificationList = mutableListOf(appCtx.getString(R.string.service_starting))
+    private var runningPort: Int? = null
+    @Volatile
+    private var serviceActive = false
+    @Volatile
+    private var foregroundStartDenied = false
+    @Volatile
+    private var notificationList: List<String> = listOf(appCtx.getString(R.string.service_starting))
     private val networkChangedListener by lazy {
         NetworkChangedListener(this)
     }
 
     override fun onCreate() {
         super.onCreate()
-        isRun = true
-        networkChangedListener.register()
         networkChangedListener.onNetworkChanged = {
-            val addressList = NetworkUtils.getLocalIPAddress()
-            notificationList.clear()
-            if (addressList.any()) {
-                notificationList.addAll(addressList.map { address ->
-                    "http://${address.hostAddress}:${getPort()}/mcp"
-                })
-                hostAddress = notificationList.first()
-            } else {
-                hostAddress = getString(R.string.network_connection_unavailable)
-                notificationList.add(hostAddress)
+            if (serviceActive && !foregroundStartDenied) {
+                refreshNetworkState(ensureServer = true)
             }
-            startForegroundNotification()
-            postEvent(EventBus.MCP_SERVICE, hostAddress)
         }
+        networkChangedListener.register()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == IntentAction.stop) {
+            synchronized(stateLock) {
+                serviceActive = false
+            }
+            syncStoppedState(clearPreference = true)
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
+
+        val result = super.onStartCommand(intent, flags, startId)
+        if (foregroundStartDenied) {
+            serviceActive = false
+            return START_NOT_STICKY
+        }
+
+        serviceActive = true
         when (intent?.action) {
-            IntentAction.stop -> stopSelf()
             "copyHostAddress" -> sendToClip(hostAddress)
             "copyToken" -> {
                 sendToClip(ensureToken())
                 toastOnUi(R.string.copy_complete)
             }
-            else -> upMcpServer()
+            else -> refreshNetworkState(ensureServer = true)
         }
-        return super.onStartCommand(intent, flags, startId)
+        return result
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        networkChangedListener.unRegister()
+        try {
+            networkChangedListener.unRegister()
+            synchronized(stateLock) {
+                serviceActive = false
+                engine?.stop(500, 1000)
+                engine = null
+                runningPort = null
+            }
+        } finally {
+            syncStoppedState(clearPreference = false)
+            super.onDestroy()
+        }
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        AppLog.put(
+            "MCP foreground service timed out and was stopped (fgsType=$fgsType)",
+            tag = "MCP",
+            error = true,
+        )
+        syncStoppedState(clearPreference = true)
+        super.onTimeout(startId, fgsType)
+    }
+
+    override fun onForegroundStartDenied(error: Throwable) {
+        foregroundStartDenied = true
+        synchronized(stateLock) {
+            serviceActive = false
+        }
+        AppLog.put(
+            "MCP foreground service start was denied by the system; service stopped",
+            tag = "MCP",
+            error = true,
+        )
+        syncStoppedState(clearPreference = true)
+        super.onForegroundStartDenied(error)
+        stopSelf()
+    }
+
+    private fun refreshNetworkState(ensureServer: Boolean) {
+        val nextHost: String
+        val nextNotifications: List<String>
+        synchronized(stateLock) {
+            if (!serviceActive || foregroundStartDenied) return
+            val addressList = NetworkUtils.getLocalIPAddress()
+            if (addressList.any()) {
+                val port = getPort()
+                if (ensureServer && !ensureServerLocked(port)) return
+                nextNotifications = addressList.map { address ->
+                    "http://${address.hostAddress}:$port/mcp"
+                }
+                nextHost = nextNotifications.first()
+            } else {
+                // Keep the user's requested service alive while network interfaces are unavailable.
+                nextHost = getString(R.string.network_connection_unavailable)
+                nextNotifications = listOf(nextHost)
+            }
+            hostAddress = nextHost
+            notificationList = nextNotifications
+            isRun = true
+        }
+        postEvent(EventBus.MCP_SERVICE, nextHost)
+        refreshForegroundNotificationSafely()
+    }
+
+    private fun ensureServerLocked(port: Int): Boolean {
+        if (engine != null && runningPort == port) return true
+        if (engine != null) {
+            engine?.stop(500, 1000)
+            engine = null
+            runningPort = null
+        }
+        return try {
+            val tokenGenerated = AppConfig.mcpToken.isEmpty()
+            ensureToken()
+            if (tokenGenerated) toastOnUi(R.string.mcp_token_generated)
+            engine = embeddedServer(CIO, port = port, host = "0.0.0.0") {
+                // Bearer token 鉴权:手机绑定 0.0.0.0 供局域网直连,必须有最小防护
+                intercept(ApplicationCallPipeline.Call) {
+                    if (!call.request.path().startsWith("/mcp")) return@intercept
+                    val expected = "Bearer ${AppConfig.mcpToken}"
+                    val provided = call.request.header(HttpHeaders.Authorization)
+                    val authorized = AppConfig.mcpToken.isNotEmpty() && provided != null &&
+                        MessageDigest.isEqual(provided.toByteArray(), expected.toByteArray())
+                    if (!authorized) {
+                        call.respondText(
+                            """{"jsonrpc":"2.0","error":{"code":-32001,"message":"MCP 鉴权失败:Authorization 头需为 Bearer <token>(设置-其它-MCP Token 查看/复制)"},"id":null}""",
+                            status = HttpStatusCode.Unauthorized,
+                            contentType = ContentType.Application.Json,
+                        )
+                        finish()
+                    }
+                }
+                installMcpHttp(McpToolServer::create)
+            }.also {
+                it.start(wait = false)
+                runningPort = port
+            }
+            true
+        } catch (e: Exception) {
+            engine = null
+            runningPort = null
+            toastOnUi(e.localizedMessage ?: "MCP 服务启动失败")
+            e.printOnDebug()
+            AppLog.put(
+                "MCP local server failed to start (${e.javaClass.simpleName}); service stopped",
+                tag = "MCP",
+                error = true,
+            )
+            syncStoppedState(clearPreference = true)
+            stopSelf()
+            false
+        }
+    }
+
+    private fun syncStoppedState(clearPreference: Boolean) {
+        if (clearPreference && getPrefBoolean(PreferKey.mcpService)) {
+            putPrefBoolean(PreferKey.mcpService, false)
+        }
         isRun = false
-        engine?.stop(500, 1000)
-        engine = null
+        hostAddress = ""
         postEvent(EventBus.MCP_SERVICE, "")
     }
 
-    private fun upMcpServer() {
-        engine?.stop(500, 1000)
-        engine = null
-        val addressList = NetworkUtils.getLocalIPAddress()
-        if (addressList.any()) {
-            val port = getPort()
-            try {
-                val tokenGenerated = AppConfig.mcpToken.isEmpty()
-                ensureToken()
-                if (tokenGenerated) {
-                    toastOnUi(R.string.mcp_token_generated)
-                }
-                engine = embeddedServer(CIO, port = port, host = "0.0.0.0") {
-                    // Bearer token 鉴权:手机绑定 0.0.0.0 供局域网直连,必须有最小防护
-                    intercept(ApplicationCallPipeline.Call) {
-                        if (!call.request.path().startsWith("/mcp")) return@intercept
-                        val expected = "Bearer ${AppConfig.mcpToken}"
-                        val provided = call.request.header(HttpHeaders.Authorization)
-                        val authorized = AppConfig.mcpToken.isNotEmpty() && provided != null &&
-                            MessageDigest.isEqual(provided.toByteArray(), expected.toByteArray())
-                        if (!authorized) {
-                            call.respondText(
-                                """{"jsonrpc":"2.0","error":{"code":-32001,"message":"MCP 鉴权失败:Authorization 头需为 Bearer <token>(设置-其它-MCP Token 查看/复制)"},"id":null}""",
-                                status = HttpStatusCode.Unauthorized,
-                                contentType = ContentType.Application.Json,
-                            )
-                            finish()
-                        }
-                    }
-                    installMcpHttp(McpToolServer::create)
-                }.also { it.start(wait = false) }
-                notificationList.clear()
-                notificationList.addAll(addressList.map { address ->
-                    "http://${address.hostAddress}:$port/mcp"
-                })
-                hostAddress = notificationList.first()
-                isRun = true
-                postEvent(EventBus.MCP_SERVICE, hostAddress)
-                startForegroundNotification()
-            } catch (e: Exception) {
-                toastOnUi(e.localizedMessage ?: "MCP 服务启动失败")
-                e.printOnDebug()
-                stopSelf()
-            }
-        } else {
-            toastOnUi("mcp service cant start, no ip address")
-            stopSelf()
+    private fun refreshForegroundNotificationSafely() {
+        try {
+            startForegroundNotification()
+        } catch (error: Throwable) {
+            val denied = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                (error is ForegroundServiceStartNotAllowedException ||
+                    error.cause is ForegroundServiceStartNotAllowedException)
+            if (!denied) throw error
+            onForegroundStartDenied(error)
         }
     }
 
@@ -196,15 +292,14 @@ class McpService : BaseService() {
     }
 
     override fun startForegroundNotification() {
+        val notificationSnapshot = notificationList
         val builder = NotificationCompat.Builder(this, AppConst.channelIdWeb)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setSmallIcon(R.drawable.ic_web_service_noti)
             .setOngoing(true)
             .setContentTitle(getString(R.string.mcp_service))
-            .setContentText(notificationList.joinToString("\n"))
-            .setContentIntent(
-                servicePendingIntent<McpService>("copyHostAddress")
-            )
+            .setContentText(notificationSnapshot.joinToString("\n"))
+            .setContentIntent(servicePendingIntent<McpService>("copyHostAddress"))
         builder.addAction(
             R.drawable.ic_copy,
             getString(R.string.mcp_token_copy_action),
@@ -215,7 +310,12 @@ class McpService : BaseService() {
             getString(R.string.cancel),
             servicePendingIntent<McpService>(IntentAction.stop)
         )
-        val notification = builder.build()
-        startForeground(NotificationId.McpService, notification)
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            0
+        }
+        ServiceCompat.startForeground(this, NotificationId.McpService, builder.build(), type)
+        foregroundStartDenied = false
     }
 }

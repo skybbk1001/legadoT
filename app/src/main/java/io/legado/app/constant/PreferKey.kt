@@ -65,6 +65,7 @@ object PreferKey {
     const val mcpPort = "mcpPort"
     const val mcpToken = "mcpToken"
     const val autoTaskService = "autoTaskService"
+    const val autoTaskAlarmClockIds = "autoTaskAlarmClockIds"
     const val webDavUrl = "web_dav_url"
     const val webDavAccount = "web_dav_account"
     const val webDavPassword = "web_dav_password"

@@ -6,6 +6,7 @@ import io.legado.app.base.BaseViewModel
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.model.AutoTask
 import io.legado.app.model.AutoTaskRule
+import io.legado.app.service.AutoTaskAlarmClockStore
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.getClipText
@@ -27,8 +28,9 @@ class AutoTaskEditViewModel(app: Application) : BaseViewModel(app) {
         }
     }
 
-    fun save(rule: AutoTaskRule, success: () -> Unit) {
+    fun save(rule: AutoTaskRule, alarmClockEnabled: Boolean, success: () -> Unit) {
         execute {
+            AutoTaskAlarmClockStore.setEnabled(context, rule.id, alarmClockEnabled)
             AutoTask.upsert(rule)
         }.onSuccess {
             success()

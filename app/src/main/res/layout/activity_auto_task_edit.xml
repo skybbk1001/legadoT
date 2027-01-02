@@ -42,6 +42,13 @@
                 android:checked="true"
                 android:text="@string/auto_task_cookie_jar" />
 
+            <io.legado.app.lib.theme.view.ThemeCheckBox
+                android:id="@+id/cb_alarm_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="false"
+                android:text="@string/auto_task_alarm_clock" />
+
         </LinearLayout>
     </HorizontalScrollView>
 
