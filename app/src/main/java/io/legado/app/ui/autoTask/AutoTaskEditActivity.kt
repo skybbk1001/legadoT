@@ -3,6 +3,8 @@ package io.legado.app.ui.autoTask
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.app.AlarmManager
+import android.os.Build
 import android.view.Menu
 import android.view.MenuItem
 import android.widget.EditText
@@ -16,6 +18,7 @@ import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.AutoTask
 import io.legado.app.model.AutoTaskRule
+import io.legado.app.service.AutoTaskAlarmClockStore
 import io.legado.app.ui.book.source.edit.BookSourceEditAdapter
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.widget.keyboard.KeyboardToolPop
@@ -71,6 +74,8 @@ class AutoTaskEditActivity :
     private val entities: ArrayList<EditEntity> = ArrayList()
     private var task: AutoTaskRule? = null
     private var originTask: AutoTaskRule? = null
+    private var originAlarmClockEnabled = false
+    private var bindingAlarmClock = false
     private val softKeyboardTool by lazy {
         KeyboardToolPop(this, lifecycleScope, binding.root, this)
     }
@@ -80,7 +85,7 @@ class AutoTaskEditActivity :
         initView()
         viewModel.initData(intent) {
             task = it
-            upView(it)
+            upView(it, resetOrigin = true)
         }
     }
 
@@ -102,22 +107,24 @@ class AutoTaskEditActivity :
         when (item.itemId) {
             R.id.menu_save -> {
                 val rule = buildTask() ?: return true
-                viewModel.save(rule) {
+                viewModel.save(rule, binding.cbAlarmClock.isChecked) {
                     originTask = rule.copy()
+                    originAlarmClockEnabled = binding.cbAlarmClock.isChecked
                     setResult(RESULT_OK)
                     finish()
                 }
             }
             R.id.menu_debug_task -> {
                 val rule = buildTask() ?: return true
-                viewModel.save(rule) {
+                viewModel.save(rule, binding.cbAlarmClock.isChecked) {
                     originTask = rule.copy()
+                    originAlarmClockEnabled = binding.cbAlarmClock.isChecked
                     startActivity(AutoTaskDebugActivity.startIntent(this, rule.id))
                 }
             }
             R.id.menu_login -> openLogin()
             R.id.menu_copy_source -> sendToClip(GSON.toJson(buildTaskDraft()))
-            R.id.menu_paste_source -> viewModel.pasteSource { upView(it) }
+            R.id.menu_paste_source -> viewModel.pasteSource { upView(it, resetOrigin = false) }
             R.id.menu_help -> showHelpDialog()
         }
         return super.onCompatOptionsItemSelected(item)
@@ -135,12 +142,29 @@ class AutoTaskEditActivity :
             windowInsets
         }
         binding.fieldNav.attachToRecyclerView(binding.recyclerView)
+        binding.cbAlarmClock.setOnCheckedChangeListener { _, checked ->
+            if (!bindingAlarmClock && checked) {
+                val needsExactAlarmAccess = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() != true
+                if (needsExactAlarmAccess) {
+                    toastOnUi(getString(R.string.auto_task_alarm_clock_notice))
+                }
+            }
+        }
     }
 
-    private fun upView(rule: AutoTaskRule) {
-        originTask = rule.copy()
+    private fun upView(rule: AutoTaskRule, resetOrigin: Boolean) {
+        if (resetOrigin) {
+            originTask = rule.copy()
+            originAlarmClockEnabled = AutoTaskAlarmClockStore.isEnabled(ruleId = rule.id)
+        }
         binding.cbEnable.isChecked = rule.enable
         binding.cbCookie.isChecked = rule.enabledCookieJar
+        if (resetOrigin) {
+            bindingAlarmClock = true
+            binding.cbAlarmClock.isChecked = originAlarmClockEnabled
+            bindingAlarmClock = false
+        }
         fieldMap.clear()
         entities.clear()
         addField("name", rule.name, R.string.name)
@@ -221,7 +245,7 @@ class AutoTaskEditActivity :
     override fun finish() {
         val base = originTask ?: task ?: AutoTaskRule()
         val current = buildTaskDraft()
-        if (current != base) {
+        if (current != base || binding.cbAlarmClock.isChecked != originAlarmClockEnabled) {
             alert(R.string.exit) {
                 setMessage(R.string.exit_no_save)
                 positiveButton(R.string.yes)
@@ -241,7 +265,9 @@ class AutoTaskEditActivity :
             toastOnUi(getString(R.string.source_no_login))
             return
         }
-        viewModel.save(rule) {
+        viewModel.save(rule, binding.cbAlarmClock.isChecked) {
+            originTask = rule.copy()
+            originAlarmClockEnabled = binding.cbAlarmClock.isChecked
             startActivity<SourceLoginActivity> {
                 putExtra("type", "autoTask")
                 putExtra("key", rule.id)

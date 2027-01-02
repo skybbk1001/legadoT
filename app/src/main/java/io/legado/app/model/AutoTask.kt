@@ -6,6 +6,7 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSource
 import io.legado.app.help.CacheManager
 import io.legado.app.help.http.CookieStore
+import io.legado.app.service.AutoTaskAlarmClockStore
 import io.legado.app.service.AutoTaskService
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonArray
@@ -178,6 +179,7 @@ object AutoTask {
             )
             appDb.autoTaskRuleDao.delete(it)
         }
+        AutoTaskAlarmClockStore.remove(ruleIds = ids.toList())
         refreshSchedule()
     }
 

@@ -151,6 +151,8 @@
 
 编辑页可配置：名称、启用开关、Cron、脚本、备注；请求与登录环境字段：请求头、jsLib、并发率、登录URL/登录UI/登录检查JS、启用CookieJar（与书源同语义）。脚本可直接写 JavaScript，也兼容外层 `@js:` 或 `<js>...</js>` 包裹。运行状态字段（上次运行时间/结果/错误/日志）由应用维护，导入时无需填写。
 
+编辑页的「强唤醒闹钟」是按任务单独选择的可选模式：仅当该任务属于**下一次最早触发批次**时，主闹钟才使用 `AlarmManager.setAlarmClock()`；同一时刻的任务共享该次唤醒。系统可能显示闹钟图标/用户可见的闹钟提示，有助于穿透 Doze；Android 12 及以上需要系统授予精确闹钟权限，权限不可用或安装失败时会退回普通闹钟调度。恢复、后台修复和续跑闹钟不使用此模式。该选项提高唤醒机会，不保证绕过系统强行停止或后台限制，也不保证准点执行。
+
 ---
 
 ## 调试与导入
@@ -175,7 +177,7 @@
 | `dispatch.request` / `dispatch.failed` | 手动或应用内启动/刷新/停止请求，以及进入服务之前的启动失败 |
 | `service.create` / `service.start_command` | 服务实例和触发来源；闹钟触发含预约时间与送达延迟 |
 | `service.foreground_started` / `service.foreground_denied` | 成功进入前台或被系统拒绝，同时记录相关权限状态 |
-| `alarm.scheduled` / `alarm.schedule_failed` | 下一次闹钟预约结果及精确/非精确模式；预约成功不等于系统已经送达 |
+| `alarm.scheduled` / `alarm.schedule_failed` | 下一次闹钟预约结果及 `alarm_clock` / 精确 / 非精确模式；预约成功不等于系统已经送达 |
 | `batch.begin` / `batch.end` | 本批到期数、并发上限、已开始/完成/失败/中断/未开始数量 |
 | `task.begin` / `task.stage` / `task.end` | 每项任务的开始、脚本/动作/保存阶段和终态，避免只看到上一项完成 |
 | `service.heartbeat` | 运行期间约每 30 秒的快照，含仍在运行的任务及耗时 |

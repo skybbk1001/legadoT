@@ -7,6 +7,13 @@ import org.junit.Test
 import java.util.concurrent.atomic.AtomicLong
 
 class AutoTaskWakeControllerTest {
+    private data class InstalledAlarm(
+        val at: Long,
+        val generation: Long,
+        val recovery: Boolean,
+        val useAlarmClock: Boolean,
+    )
+
     private class Fake(
         var enabledValue: Boolean = true,
         initial: AutoTaskWakeState = AutoTaskWakeState(),
@@ -15,7 +22,7 @@ class AutoTaskWakeControllerTest {
         var state = initial
         var persisted = initial
         var failSave = false
-        val installed = mutableListOf<Triple<Long, Long, Boolean>>()
+        val installed = mutableListOf<InstalledAlarm>()
         var cancelled = 0
         val logs = mutableListOf<Pair<String, String>>()
         var starts = 0
@@ -32,10 +39,10 @@ class AutoTaskWakeControllerTest {
                 !failSave
             },
             alarms = object : AutoTaskWakeController.Alarms {
-                override fun install(at: Long, generation: Long, recovery: Boolean) {
+                override fun install(at: Long, generation: Long, recovery: Boolean, useAlarmClock: Boolean) {
                     installAttempts++
                     if (if (recovery) failRecovery else failPrimary) throw SecurityException("alarm denied")
-                    installed += Triple(at, generation, recovery)
+                    installed += InstalledAlarm(at, generation, recovery, useAlarmClock)
                 }
                 override fun cancel() { cancelled++ }
             },
@@ -48,9 +55,9 @@ class AutoTaskWakeControllerTest {
         val fake = Fake()
         assertTrue(fake.controller.schedule(2_000_000L, "test"))
         assertEquals(2, fake.installed.size)
-        assertEquals(2_000_000L, fake.installed[0].first)
-        assertEquals(2_300_000L, fake.installed[1].first)
-        assertEquals(fake.installed[0].second, fake.installed[1].second)
+        assertEquals(2_000_000L, fake.installed[0].at)
+        assertEquals(2_300_000L, fake.installed[1].at)
+        assertEquals(fake.installed[0].generation, fake.installed[1].generation)
         assertEquals(1L, fake.state.generation)
         assertFalse(fake.state.needsRecovery)
     }
@@ -93,7 +100,7 @@ class AutoTaskWakeControllerTest {
         })
         assertTrue(fake.state.needsRecovery)
         assertTrue(fake.logs.any { it.first == "wake.dispatch_failed" })
-        assertTrue(fake.installed.any { it.first == fake.state.primaryAt && it.third.not() })
+        assertTrue(fake.installed.any { it.at == fake.state.primaryAt && !it.recovery })
     }
 
     @Test
@@ -170,6 +177,7 @@ class AutoTaskWakeControllerTest {
         assertEquals(0L, fake.state.primaryAt)
         assertEquals(2_300_000L, fake.state.recoveryAt)
         assertTrue(fake.state.needsRecovery)
+        assertFalse(fake.state.useAlarmClock)
         fake.failRecovery = true
         assertFalse(fake.controller.schedule(2_000_000L, "total"))
         assertEquals(0L, fake.state.recoveryAt)
@@ -434,5 +442,62 @@ class AutoTaskWakeControllerTest {
         assertEquals(before, fake.state)
         assertTrue(fake.installed.isEmpty())
         assertEquals(0, fake.starts)
+    }
+
+    @Test
+    fun alarmClockFlagOnlyAppliesToPrimaryAlarm() {
+        val fake = Fake()
+        assertTrue(fake.controller.schedule(2_000_000L, "cron", useAlarmClock = true))
+        assertTrue(fake.installed[0].useAlarmClock)
+        assertFalse(fake.installed[0].recovery)
+        assertFalse(fake.installed[1].useAlarmClock)
+        assertTrue(fake.installed[1].recovery)
+        assertTrue(fake.state.useAlarmClock)
+    }
+
+    @Test
+    fun publishPlanPropagatesAlarmClockOnlyToPrimary() {
+        val fake = Fake()
+        val generation = fake.state.generation
+        assertTrue(fake.controller.publishPlan(generation, 2_000_000L, "cron", useAlarmClock = true))
+        assertTrue(fake.installed[0].useAlarmClock)
+        assertFalse(fake.installed[0].recovery)
+        assertFalse(fake.installed[1].useAlarmClock)
+        assertTrue(fake.installed[1].recovery)
+    }
+
+    @Test
+    fun repairAndContinuationNeverUseAlarmClock() {
+        val repair = Fake(initial = plan(1_500_000L, 1_800_000L, at = 1_400_000L))
+        repair.now.set(2_000_000L)
+        assertTrue(repair.controller.reconcileBackground("boot", { false }))
+        assertTrue(repair.installed.all { !it.useAlarmClock })
+
+        val continuation = Fake()
+        assertTrue(continuation.controller.requestContinuation("budget_exhausted"))
+        assertTrue(continuation.installed.all { !it.useAlarmClock })
+    }
+
+    @Test
+    fun failedAlarmClockPrimaryClearsPersistedMode() {
+        val fake = Fake()
+        fake.failPrimary = true
+        assertTrue(fake.controller.schedule(2_000_000L, "cron", useAlarmClock = true))
+        assertFalse(fake.state.useAlarmClock)
+        assertEquals(0L, fake.state.primaryAt)
+        assertTrue(fake.state.recoveryAt > 0L)
+    }
+
+    @Test
+    fun dispatchFallbackDoesNotInheritAlarmClockMode() {
+        val fake = Fake()
+        fake.controller.schedule(2_000_000L, "cron", useAlarmClock = true)
+        fake.now.set(2_000_000L)
+        val plan = fake.state
+        assertTrue(fake.controller.receive(plan.generation, plan.primaryAt, false) { fake.starts++ })
+        val fallbackPrimary = fake.installed.takeLast(2).first()
+        assertFalse(fallbackPrimary.recovery)
+        assertFalse(fallbackPrimary.useAlarmClock)
+        assertFalse(fake.state.useAlarmClock)
     }
 }

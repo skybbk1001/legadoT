@@ -129,6 +129,8 @@
     <string name="auto_task_jslib">JS 库</string>
     <string name="auto_task_concurrent_rate">并发率</string>
     <string name="auto_task_cookie_jar">启用 CookieJar</string>
+    <string name="auto_task_alarm_clock">强唤醒闹钟</string>
+    <string name="auto_task_alarm_clock_notice">需在系统设置中允许精确闹钟，才能使用强唤醒。它可能显示闹钟图标并有助于穿透 Doze；未获权限时会降级为普通闹钟。</string>
     <string name="auto_task_add">新增任务</string>
     <string name="auto_task_delete">删除任务</string>
     <string name="auto_task_edit">编辑任务</string>

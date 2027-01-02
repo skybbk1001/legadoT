@@ -130,6 +130,8 @@
     <string name="auto_task_jslib">JS lib</string>
     <string name="auto_task_concurrent_rate">Concurrent rate</string>
     <string name="auto_task_cookie_jar">Cookie jar</string>
+    <string name="auto_task_alarm_clock">Strong wake alarm</string>
+    <string name="auto_task_alarm_clock_notice">Allow exact alarms in system settings to use strong wake. It may show an alarm icon and can help during Doze; without access, scheduling falls back to ordinary alarms.</string>
     <string name="auto_task_add">Add task</string>
     <string name="auto_task_delete">Delete task</string>
     <string name="auto_task_edit">Edit task</string>

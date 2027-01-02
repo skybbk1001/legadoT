@@ -14,6 +14,8 @@ Authorization: Bearer <Token>
 
 > 安全提示：MCP 具备读写书源、执行 JS 与操作 Cookie 的能力，切勿向不可信的客户端或他人泄露 Token。
 
+MCP 是用户主动开启的局域网服务，运行期间使用 Android 前台服务通知。Android 14 及以上按 `specialUse` 前台服务类型声明其本机 MCP 用途；这不是绕过后台限制或保证进程常驻的机制。系统拒绝启动、网络不可用或服务不可恢复失败时，服务状态会同步为已停止/不可用；设备厂商的后台策略仍可能限制网络和进程。
+
 以 Claude Code 为例，在电脑端注册 MCP 服务：
 
 ```text

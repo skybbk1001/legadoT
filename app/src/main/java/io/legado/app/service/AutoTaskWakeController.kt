@@ -8,6 +8,7 @@ internal data class AutoTaskWakeState(
     val lastReceivedAt: Long = 0,
     val needsRecovery: Boolean = false,
     val installing: Boolean = false,
+    val useAlarmClock: Boolean = false,
 )
 
 /**
@@ -24,7 +25,7 @@ internal class AutoTaskWakeController(
     private val log: (String, String) -> Unit,
 ) {
     interface Alarms {
-        fun install(at: Long, generation: Long, recovery: Boolean)
+        fun install(at: Long, generation: Long, recovery: Boolean, useAlarmClock: Boolean = false)
         fun cancel()
     }
 
@@ -40,7 +41,13 @@ internal class AutoTaskWakeController(
     fun snapshot(): AutoTaskWakeState = load()
 
     @Synchronized
-    fun publishPlan(expectedGeneration: Long, at: Long?, reason: String, stillActive: () -> Boolean = { true }): Boolean {
+    fun publishPlan(
+        expectedGeneration: Long,
+        at: Long?,
+        reason: String,
+        useAlarmClock: Boolean = false,
+        stillActive: () -> Boolean = { true },
+    ): Boolean {
         if (!stillActive() || load().generation != expectedGeneration) {
             log("alarm.plan_stale", "expected=$expectedGeneration current=${load().generation} reason=$reason")
             return false
@@ -49,11 +56,11 @@ internal class AutoTaskWakeController(
             cancel(reason)
             return true
         }
-        return schedule(at, reason)
+        return schedule(at, reason, useAlarmClock)
     }
 
     @Synchronized
-    fun schedule(at: Long, reason: String): Boolean {
+    fun schedule(at: Long, reason: String, useAlarmClock: Boolean = false): Boolean {
         if (!enabled()) {
             cancel("disabled")
             return false
@@ -62,7 +69,7 @@ internal class AutoTaskWakeController(
         val primaryAt = at.coerceAtLeast(now() + MIN_DELAY_MS)
         val generation = old.generation + 1
         val state = AutoTaskWakeState(generation, primaryAt, primaryAt + RECOVERY_DELAY_MS,
-            old.lastReceivedAt, needsRecovery = true, installing = true)
+            old.lastReceivedAt, needsRecovery = true, installing = true, useAlarmClock = useAlarmClock)
         // Old deliveries can repair this preparing state if the process dies before installation.
         if (!save(state)) {
             save(old) // SharedPreferences.commit(false) can still change its in-memory map.
@@ -72,13 +79,13 @@ internal class AutoTaskWakeController(
         var primaryOk = false
         var recoveryOk = false
         try {
-            alarms.install(state.primaryAt, generation, recovery = false)
+            alarms.install(state.primaryAt, generation, recovery = false, useAlarmClock = state.useAlarmClock)
             primaryOk = true
         } catch (error: Exception) {
             log("alarm.schedule_failed", "kind=primary reason=$reason error=${error.javaClass.simpleName}")
         }
         try {
-            alarms.install(state.recoveryAt, generation, recovery = true)
+            alarms.install(state.recoveryAt, generation, recovery = true, useAlarmClock = false)
             recoveryOk = true
         } catch (error: Exception) {
             log("alarm.schedule_failed", "kind=recovery reason=$reason error=${error.javaClass.simpleName}")
@@ -88,6 +95,7 @@ internal class AutoTaskWakeController(
             recoveryAt = if (recoveryOk) state.recoveryAt else 0,
             needsRecovery = !primaryOk,
             installing = false,
+            useAlarmClock = primaryOk && state.useAlarmClock,
         ))
         if (!durable) log("alarm.state_persist_failed", "generation=$generation phase=confirm")
         log("alarm.plan", "reason=$reason generation=$generation durable=$durable primaryAt=${if (primaryOk) state.primaryAt else 0} " +

@@ -23,6 +23,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SHORT_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
         android:name=".App"
@@ -528,7 +529,11 @@
             android:foregroundServiceType="dataSync" />
         <service
             android:name=".service.McpService"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-initiated local LAN MCP HTTP server for real-time external client calls; continuous listening cannot be replaced by deferred WorkManager or JobScheduler work" />
+        </service>
         <service
             android:name=".service.AutoTaskService"
             android:foregroundServiceType="dataSync|shortService" />
