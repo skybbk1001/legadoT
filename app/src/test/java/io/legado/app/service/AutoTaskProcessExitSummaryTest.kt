@@ -10,14 +10,14 @@ class AutoTaskProcessExitSummaryTest {
     fun formatsStartMetadataAndSanitizesDeviceFields() {
         val summary = AutoTaskProcessExitSummary.formatStart(
             sdk = 36,
-            manufacturer = "vivo\nV2507A",
+            manufacturer = "Acme\nModelX",
             model = "x".repeat(100),
             version = "3.0",
             pid = 31706,
         )
 
         assertTrue(summary.contains("sdk=36"))
-        assertTrue(summary.contains("manufacturer=vivo V2507A"))
+        assertTrue(summary.contains("manufacturer=Acme ModelX"))
         assertTrue(summary.contains("pid=31706"))
         assertEquals(80, summary.substringAfter("model=").substringBefore(" version=").length)
     }
