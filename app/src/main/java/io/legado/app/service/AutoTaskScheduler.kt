@@ -50,6 +50,15 @@ internal object AutoTaskScheduler {
 
     fun usesAlarms(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
 
+    /** Read-only next planned wake snapshot; never queries Room. */
+    fun nextPlannedWakeAt(context: Context): Long? {
+        val state = controller(context.applicationContext).snapshot()
+        val now = System.currentTimeMillis()
+        return listOf(state.primaryAt, state.recoveryAt)
+            .filter { it > now }
+            .minOrNull()
+    }
+
     @Synchronized
     private fun controller(context: Context): AutoTaskWakeController {
         instance?.let { return it }
@@ -170,6 +179,7 @@ internal object AutoTaskScheduler {
             ) { coroutine.isActive }
         ) return null
         val state = control.snapshot()
+        ServiceFloatingCapsuleManager.sync(context.applicationContext)
         return state.primaryAt.takeIf { it > 0L } ?: state.recoveryAt.takeIf { it > 0L }
     }
 
@@ -180,6 +190,7 @@ internal object AutoTaskScheduler {
             else controller(app).cancelWhenDisabled(reason)
             if (!app.getPrefBoolean(PreferKey.autoTaskService)) AutoTaskContinuationStore(app).clear()
             syncRecoveryWork(app)
+            ServiceFloatingCapsuleManager.sync(app)
         }
     }
 

@@ -52,6 +52,14 @@
         android:title="@string/mcp_service"
         app:allowDividerBelow="false" />
 
+    <io.legado.app.lib.prefs.SwitchPreference
+        android:defaultValue="false"
+        android:icon="@drawable/ic_cfg_web"
+        android:key="serviceFloatingCapsule"
+        android:summary="@string/service_floating_capsule_summary_off"
+        android:title="@string/service_floating_capsule"
+        app:allowDividerBelow="false" />
+
     <io.legado.app.lib.prefs.PreferenceCategory
         android:title="@string/auto_task_group"
         app:allowDividerAbove="true"

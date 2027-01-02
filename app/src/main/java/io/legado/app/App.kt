@@ -80,6 +80,7 @@ import io.legado.app.model.webBook.WebBookAndroidDelegate
 import io.legado.app.service.AutoTaskProcessDiagnostics
 import io.legado.app.service.AutoTaskScheduler
 import io.legado.app.service.AutoTaskService
+import io.legado.app.service.ServiceFloatingCapsuleManager
 import io.legado.app.ui.widget.dialog.CodeEditorWebViewPool
 import io.legado.app.utils.ACache
 import io.legado.app.utils.ChineseUtils
@@ -172,6 +173,7 @@ class App : Application() {
         // N4 壁纸动态色:上次开启了跟随+自动更新则补挂壁纸颜色变化监听(App 级单例,主线程)
         WallpaperSeed.restoreListenerIfNeeded(this)
         registerActivityLifecycleCallbacks(LifecycleHelp)
+        ServiceFloatingCapsuleManager.sync(this)
         defaultSharedPreferences.registerOnSharedPreferenceChangeListener(AppConfig)
         initRhino()
         //已登录 Nostr：启动后独立协程同步本账号资料（头像/昵称），不受下面启动流程是否出错影响
@@ -254,6 +256,9 @@ class App : Application() {
         val diff = newConfig.diff(oldConfig)
         if (!isWebLoginProcess() && (diff and ActivityInfo.CONFIG_UI_MODE) != 0) {
             applyDayNight(this)
+        }
+        if (!isWebLoginProcess()) {
+            ServiceFloatingCapsuleManager.onConfigurationChanged(this)
         }
         oldConfig = Configuration(newConfig)
     }

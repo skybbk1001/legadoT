@@ -5,6 +5,7 @@ import android.app.Application
 import android.os.Bundle
 import io.legado.app.base.BaseService
 import io.legado.app.service.AutoTaskScheduler
+import io.legado.app.service.ServiceFloatingCapsuleManager
 import io.legado.app.utils.LogUtils
 import java.lang.ref.WeakReference
 
@@ -77,6 +78,7 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
         LogUtils.d(TAG, "${activity::class.simpleName} onResume")
         topActivityRef = WeakReference(activity)
         AutoTaskScheduler.onAppForeground(activity.applicationContext)
+        ServiceFloatingCapsuleManager.sync(activity.applicationContext)
     }
 
     override fun onActivityStarted(activity: Activity) {

@@ -1,7 +1,10 @@
 package io.legado.app.ui.main.my
 
+import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -12,6 +15,7 @@ import io.legado.app.constant.EventBus
 import io.legado.app.constant.PreferKey
 import io.legado.app.databinding.FragmentMyConfigBinding
 import io.legado.app.help.config.ThemeConfig
+import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.lib.prefs.NameListPreference
 import io.legado.app.lib.prefs.SwitchPreference
@@ -19,6 +23,7 @@ import io.legado.app.lib.prefs.fragment.PreferenceFragment
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.service.AutoTaskService
 import io.legado.app.service.McpService
+import io.legado.app.service.ServiceFloatingCapsuleManager
 import io.legado.app.service.WebService
 import io.legado.app.ui.about.AboutActivity
 import io.legado.app.ui.about.ReadRecordActivity
@@ -36,6 +41,7 @@ import io.legado.app.utils.LogUtils
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.observeEventSticky
 import io.legado.app.utils.openUrl
+import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.sendToClip
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.showHelp
@@ -79,7 +85,11 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
     class MyPreferenceFragment : PreferenceFragment(),
         SharedPreferences.OnSharedPreferenceChangeListener {
 
+        private var pendingFloatingCapsulePermission = false
+
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+            pendingFloatingCapsulePermission =
+                savedInstanceState?.getBoolean("pendingFloatingCapsulePermission") == true
             addPreferencesFromResource(R.xml.pref_main)
             findPreference<SwitchPreference>("webService")?.onLongClick {
                 if (!WebService.isRun) {
@@ -112,10 +122,36 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
                     it.isChecked = McpService.isRun
                     it.summary = mcpServiceSummary()
                 }
+                refreshFloatingCapsulePreference()
+            }
+            findPreference<SwitchPreference>(PreferKey.serviceFloatingCapsule)?.let {
+                it.setOnPreferenceChangeListener { _, newValue ->
+                    val enabled = newValue as Boolean
+                    if (!enabled) {
+                        putPrefBoolean(PreferKey.serviceFloatingCapsule, false)
+                        ServiceFloatingCapsuleManager.sync(requireContext().applicationContext)
+                        refreshFloatingCapsulePreference()
+                        return@setOnPreferenceChangeListener false
+                    }
+                    if (Settings.canDrawOverlays(requireContext())) {
+                        putPrefBoolean(PreferKey.serviceFloatingCapsule, true)
+                        ServiceFloatingCapsuleManager.sync(requireContext().applicationContext)
+                        refreshFloatingCapsulePreference()
+                        return@setOnPreferenceChangeListener false
+                    }
+                    showFloatingCapsulePermissionDialog()
+                    false
+                }
+            }
+            observeEventSticky<Boolean>(EventBus.SERVICE_FLOATING_CAPSULE) {
+                refreshFloatingCapsulePreference()
             }
             findPreference<NameListPreference>(PreferKey.themeMode)?.let {
                 it.setOnPreferenceChangeListener { _, _ ->
-                    view?.post { ThemeConfig.applyDayNight(requireContext()) }
+                    view?.post {
+                        ThemeConfig.applyDayNight(requireContext())
+                        ServiceFloatingCapsuleManager.onConfigurationChanged(requireContext().applicationContext)
+                    }
                     true
                 }
             }
@@ -129,11 +165,24 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
         override fun onResume() {
             super.onResume()
             preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
+            if (pendingFloatingCapsulePermission) {
+                pendingFloatingCapsulePermission = false
+                if (Settings.canDrawOverlays(requireContext())) {
+                    putPrefBoolean(PreferKey.serviceFloatingCapsule, true)
+                    ServiceFloatingCapsuleManager.sync(requireContext().applicationContext)
+                }
+            }
+            refreshFloatingCapsulePreference()
         }
 
         override fun onPause() {
             preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(this)
             super.onPause()
+        }
+
+        override fun onSaveInstanceState(outState: Bundle) {
+            outState.putBoolean("pendingFloatingCapsulePermission", pendingFloatingCapsulePermission)
+            super.onSaveInstanceState(outState)
         }
 
         override fun onSharedPreferenceChanged(
@@ -161,6 +210,11 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
                     } else {
                         AutoTaskService.stop(requireContext())
                     }
+                    refreshFloatingCapsulePreference()
+                }
+                PreferKey.serviceFloatingCapsule -> {
+                    ServiceFloatingCapsuleManager.sync(requireContext().applicationContext)
+                    refreshFloatingCapsulePreference()
                 }
 
                 "recordLog" -> LogUtils.upLevel()
@@ -202,6 +256,50 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
             val token = McpService.ensureToken()
             val masked = if (token.length > 8) token.take(8) + "…" else token
             return McpService.hostAddress + "\n" + getString(R.string.mcp_token_hint, masked)
+        }
+
+        private fun refreshFloatingCapsulePreference() {
+            findPreference<SwitchPreference>(PreferKey.serviceFloatingCapsule)?.let { preference ->
+                val enabled = getPrefBoolean(PreferKey.serviceFloatingCapsule)
+                val hasPermission = Settings.canDrawOverlays(requireContext())
+                preference.isChecked = enabled
+                preference.summary = when {
+                    !enabled -> getString(R.string.service_floating_capsule_summary_off)
+                    !hasPermission -> getString(R.string.service_floating_capsule_summary_no_permission)
+                    ServiceFloatingCapsuleManager.isShowing() ->
+                        getString(R.string.service_floating_capsule_summary_showing)
+                    else -> getString(R.string.service_floating_capsule_summary_waiting)
+                }
+            }
+        }
+
+        private fun showFloatingCapsulePermissionDialog() {
+            alert(
+                R.string.service_floating_capsule_permission_title,
+                R.string.service_floating_capsule_permission_message
+            ) {
+                positiveButton(R.string.dialog_setting) {
+                    pendingFloatingCapsulePermission = true
+                    openOverlayPermissionSettings()
+                }
+                negativeButton(R.string.dialog_cancel)
+            }
+        }
+
+        private fun openOverlayPermissionSettings() {
+            val context = requireContext()
+            val packageUri = Uri.parse("package:${context.packageName}")
+            val overlayIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri)
+            val detailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+            try {
+                startActivity(overlayIntent)
+            } catch (_: Exception) {
+                try {
+                    startActivity(detailsIntent)
+                } catch (_: Exception) {
+                    pendingFloatingCapsulePermission = false
+                }
+            }
         }
 
     }
