@@ -156,6 +156,7 @@ class AutoTaskService : BaseService() {
             "version=${BuildConfig.VERSION_NAME} code=${BuildConfig.VERSION_CODE} " +
             "mode=${if (useAlarmFgsMode()) "alarm_short_service" else "data_sync_loop"}")
         super.onCreate()
+        ServiceFloatingCapsuleManager.sync(applicationContext)
         diagnostic("service.environment", permissionState())
         // A sibling of the executing batch: it must not keep awaitAll/coroutineScope alive.
         diagnosticHeartbeat = lifecycleScope.launch {
@@ -260,6 +261,7 @@ class AutoTaskService : BaseService() {
         isRun = false
         dataSyncLoopJob?.cancel()
         dataSyncLoopJob = null
+        ServiceFloatingCapsuleManager.sync(applicationContext)
         super.onDestroy()
         notificationManager.cancel(NotificationId.AutoTaskService)
     }
@@ -321,6 +323,7 @@ class AutoTaskService : BaseService() {
             AutoTaskExecutionGuard.owner = serviceId
             try {
                 isRun = true
+                ServiceFloatingCapsuleManager.sync(applicationContext)
                 diagnostic("cycle.begin", "cycle=$cycle trigger=$trigger " +
                     "lockWaitMs=${SystemClock.elapsedRealtime() - queuedAt}")
                 try {
@@ -343,6 +346,7 @@ class AutoTaskService : BaseService() {
                 } finally {
                     wakeLease.close()
                     isRun = false
+                    ServiceFloatingCapsuleManager.sync(applicationContext)
                     schedulerPhase = "idle"
                 }
             } finally {

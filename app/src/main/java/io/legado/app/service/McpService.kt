@@ -209,6 +209,7 @@ class McpService : BaseService() {
             isRun = true
         }
         postEvent(EventBus.MCP_SERVICE, nextHost)
+        ServiceFloatingCapsuleManager.sync(applicationContext)
         refreshForegroundNotificationSafely()
     }
 
@@ -269,6 +270,7 @@ class McpService : BaseService() {
         isRun = false
         hostAddress = ""
         postEvent(EventBus.MCP_SERVICE, "")
+        ServiceFloatingCapsuleManager.sync(applicationContext)
     }
 
     private fun refreshForegroundNotificationSafely() {

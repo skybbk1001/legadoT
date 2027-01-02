@@ -26,6 +26,7 @@ object EventBus {
     const val NOTIFY_MAIN = "notifyMain"
     const val WEB_SERVICE = "webService"
     const val MCP_SERVICE = "mcpService"
+    const val SERVICE_FLOATING_CAPSULE = "serviceFloatingCapsule"
     const val UP_DOWNLOAD = "upDownload"
     const val UP_DOWNLOAD_STATE = "upDownloadState"
     const val SAVE_CONTENT = "saveContent"
