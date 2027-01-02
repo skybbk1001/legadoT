@@ -9,9 +9,16 @@ class ServiceFloatingCapsulePolicyTest {
 
     @Test
     fun shouldShowRequiresUserEnablePermissionAndRelevantService() {
-        fun show(feature: Boolean, permission: Boolean, mcp: Boolean, auto: Boolean) =
+        fun show(
+            feature: Boolean,
+            permission: Boolean,
+            mcp: Boolean,
+            auto: Boolean,
+            readAloud: Boolean = false,
+            audioPlay: Boolean = false
+        ) =
             ServiceFloatingCapsulePolicy.shouldShow(
-                ServiceFloatingCapsulePolicy.State(feature, permission, mcp, auto)
+                ServiceFloatingCapsulePolicy.State(feature, permission, mcp, auto, readAloud, audioPlay)
             )
 
         assertFalse("未开启功能", show(false, true, true, true))
@@ -19,16 +26,21 @@ class ServiceFloatingCapsulePolicyTest {
         assertFalse("MCP/AutoTask 全停", show(true, true, false, false))
         assertTrue("仅 MCP 运行", show(true, true, true, false))
         assertTrue("仅 AutoTask 启用", show(true, true, false, true))
+        assertTrue("仅朗读运行", show(true, true, false, false, readAloud = true))
+        assertTrue("仅听书运行", show(true, true, false, false, audioPlay = true))
+        assertTrue("朗读和听书组合", show(true, true, false, false, true, true))
         assertTrue("MCP 与 AutoTask 同时启用", show(true, true, true, true))
 
-        // 同时穷举全部 16 种组合，防止未来分支破坏布尔矩阵。
+        // 穷举 6 维状态矩阵，防止未来分支破坏可见性逻辑。
         for (feature in listOf(false, true)) for (permission in listOf(false, true)) {
             for (mcp in listOf(false, true)) for (auto in listOf(false, true)) {
-                assertEquals(
-                    "feature=$feature permission=$permission mcp=$mcp auto=$auto",
-                    feature && permission && (mcp || auto),
-                    show(feature, permission, mcp, auto)
-                )
+                for (readAloud in listOf(false, true)) for (audioPlay in listOf(false, true)) {
+                    assertEquals(
+                        "feature=$feature permission=$permission mcp=$mcp auto=$auto read=$readAloud audio=$audioPlay",
+                        feature && permission && (mcp || auto || readAloud || audioPlay),
+                        show(feature, permission, mcp, auto, readAloud, audioPlay)
+                    )
+                }
             }
         }
     }
@@ -59,6 +71,31 @@ class ServiceFloatingCapsulePolicyTest {
         assertEquals("自动任务 10:30", ServiceFloatingCapsulePolicy.formatCapsuleLabel(false, null, true, false, " 10:30 "))
         assertEquals("自动任务运行中", ServiceFloatingCapsulePolicy.formatCapsuleLabel(false, null, true, true, "10:30"))
         assertEquals("MCP :1122 · 自动任务运行中", ServiceFloatingCapsulePolicy.formatCapsuleLabel(true, 1122, true, true, "10:30"))
+        assertEquals("▶ 朗读", ServiceFloatingCapsulePolicy.formatCapsuleLabel(false, null, false, false, null, true, true))
+        assertEquals("⏸ 朗读", ServiceFloatingCapsulePolicy.formatCapsuleLabel(false, null, false, false, null, true, false))
+        assertEquals("▶ 听书", ServiceFloatingCapsulePolicy.formatCapsuleLabel(false, null, false, false, null, false, false, true, true))
+        assertEquals("⏸ 听书", ServiceFloatingCapsulePolicy.formatCapsuleLabel(false, null, false, false, null, false, false, true, false))
+        assertEquals("▶ 朗读 · MCP :1122", ServiceFloatingCapsulePolicy.formatCapsuleLabel(true, 1122, false, false, null, true, true))
+        assertEquals("▶ 朗读 +2", ServiceFloatingCapsulePolicy.formatCapsuleLabel(true, 1122, true, false, "10:30", true, true))
+        assertEquals("▶ 朗读 +3", ServiceFloatingCapsulePolicy.formatCapsuleLabel(true, 1122, true, true, "10:30", true, true, true, true))
+    }
+
+    @Test
+    fun mediaSubtitleAndCountdownAreCompactAndStable() {
+        assertEquals("10分钟后停", ServiceFloatingCapsulePolicy.formatCountdownLabel(10, 3))
+        assertEquals("剩3章后停", ServiceFloatingCapsulePolicy.formatCountdownLabel(0, 3))
+        assertEquals(null, ServiceFloatingCapsulePolicy.formatCountdownLabel(0, 0))
+        assertEquals(
+            "书名 · 第一章 · 10分钟后停",
+            ServiceFloatingCapsulePolicy.formatMediaSubtitle(" 书名 ", " 第一章 ", "10分钟后停")
+        )
+        val long = ServiceFloatingCapsulePolicy.formatMediaSubtitle(
+            "123456789012345678901234",
+            "123456789012345678901234567890",
+            "12345678901234567890"
+        )
+        assertTrue(long.contains("…"))
+        assertTrue(long.length <= 18 + 22 + 12 + 6)
     }
 
     @Test

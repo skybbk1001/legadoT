@@ -14,7 +14,9 @@ internal object ServiceFloatingCapsulePolicy {
         val featureEnabled: Boolean,
         val hasOverlayPermission: Boolean,
         val mcpRunning: Boolean,
-        val autoTaskEnabled: Boolean
+        val autoTaskEnabled: Boolean,
+        val readAloudRunning: Boolean = false,
+        val audioPlayRunning: Boolean = false
     )
 
     data class Position(val x: Float, val y: Float)
@@ -29,14 +31,19 @@ internal object ServiceFloatingCapsulePolicy {
         featureEnabled: Boolean,
         hasOverlayPermission: Boolean,
         mcpRunning: Boolean,
-        autoTaskEnabled: Boolean
-    ): Boolean = featureEnabled && hasOverlayPermission && (mcpRunning || autoTaskEnabled)
+        autoTaskEnabled: Boolean,
+        readAloudRunning: Boolean = false,
+        audioPlayRunning: Boolean = false
+    ): Boolean = featureEnabled && hasOverlayPermission &&
+        (mcpRunning || autoTaskEnabled || readAloudRunning || audioPlayRunning)
 
     fun shouldShow(state: State): Boolean = shouldShow(
         featureEnabled = state.featureEnabled,
         hasOverlayPermission = state.hasOverlayPermission,
         mcpRunning = state.mcpRunning,
-        autoTaskEnabled = state.autoTaskEnabled
+        autoTaskEnabled = state.autoTaskEnabled,
+        readAloudRunning = state.readAloudRunning,
+        audioPlayRunning = state.audioPlayRunning
     )
 
     /** 只允许带 host、且无用户信息的 http/https 绝对地址进入剪贴板。 */
@@ -64,9 +71,19 @@ internal object ServiceFloatingCapsulePolicy {
         mcpPort: Int?,
         autoTaskEnabled: Boolean,
         autoTaskRunning: Boolean,
-        nextWakeTimeText: String?
+        nextWakeTimeText: String?,
+        readAloudRunning: Boolean = false,
+        readAloudPlaying: Boolean = false,
+        audioPlayRunning: Boolean = false,
+        audioPlayPlaying: Boolean = false
     ): String {
-        val parts = ArrayList<String>(2)
+        val parts = ArrayList<String>(4)
+        if (readAloudRunning) {
+            parts += if (readAloudPlaying) "▶ 朗读" else "⏸ 朗读"
+        }
+        if (audioPlayRunning) {
+            parts += if (audioPlayPlaying) "▶ 听书" else "⏸ 听书"
+        }
         if (mcpRunning) {
             val port = mcpPort?.takeIf { it in 1..65535 }
             parts += if (port == null) "MCP 运行中" else "MCP :$port"
@@ -79,7 +96,34 @@ internal object ServiceFloatingCapsulePolicy {
                 else -> "自动任务已启用"
             }
         }
-        return parts.joinToString(" · ")
+        return when (parts.size) {
+            0 -> ""
+            1 -> parts.first()
+            2 -> parts.joinToString(" · ")
+            else -> "${parts.first()} +${parts.size - 1}"
+        }
+    }
+
+    fun formatCountdownLabel(timeMinute: Int, chapterToStop: Int): String? = when {
+        timeMinute > 0 -> "${timeMinute}分钟后停"
+        chapterToStop > 0 -> "剩${chapterToStop}章后停"
+        else -> null
+    }
+
+    fun formatMediaSubtitle(
+        bookName: String?,
+        chapterTitle: String?,
+        timerText: String?
+    ): String {
+        fun compact(text: String?, maxLength: Int): String? {
+            val value = text?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return if (value.length <= maxLength) value else value.take(maxLength - 1) + "…"
+        }
+
+        val book = compact(bookName, 18)
+        val chapter = compact(chapterTitle, 22)
+        val timer = compact(timerText, 12)
+        return listOfNotNull(book, chapter, timer).joinToString(" · ")
     }
 
     /**

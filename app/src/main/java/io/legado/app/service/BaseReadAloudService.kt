@@ -220,6 +220,7 @@ abstract class BaseReadAloudService : BaseService(),
         initPhoneStateListener()
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
         setTimer(AppConfig.ttsTimer)
+        ServiceFloatingCapsuleManager.sync(applicationContext)
         if (AppConfig.ttsTimer > 0) {
             toastOnUi("朗读定时 ${AppConfig.ttsTimer} 分钟")
         }
@@ -264,6 +265,7 @@ abstract class BaseReadAloudService : BaseService(),
         }
         isRun = false
         pause = true
+        ServiceFloatingCapsuleManager.sync(applicationContext)
         ReadBook.setReadRecordActive("aloud", false)
         abandonFocus()
         unregisterReceiver(broadcastReceiver)
@@ -362,6 +364,7 @@ abstract class BaseReadAloudService : BaseService(),
         upReadAloudNotification()
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
         postEvent(EventBus.ALOUD_STATE, Status.PLAY)
+        ServiceFloatingCapsuleManager.sync(applicationContext)
     }
 
     abstract fun playStop()
@@ -382,6 +385,7 @@ abstract class BaseReadAloudService : BaseService(),
         postEvent(EventBus.ALOUD_STATE, Status.PAUSE)
         ReadBook.uploadProgress()
         doDs()
+        ServiceFloatingCapsuleManager.sync(applicationContext)
     }
 
     @SuppressLint("WakelockTimeout")
@@ -398,6 +402,7 @@ abstract class BaseReadAloudService : BaseService(),
         upReadAloudNotification()
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
         postEvent(EventBus.ALOUD_STATE, Status.PLAY)
+        ServiceFloatingCapsuleManager.sync(applicationContext)
     }
 
     abstract fun upSpeechRate(reset: Boolean = false)
@@ -463,6 +468,7 @@ abstract class BaseReadAloudService : BaseService(),
         chapterToStop = 0
         postEvent(EventBus.READ_ALOUD_CHAPTER, chapterToStop)
         doDs()
+        ServiceFloatingCapsuleManager.sync(applicationContext)
     }
 
     /** 定时+: 集数停止生效时+1集; 空闲时按上次停止模式起步(集数模式起1集); 其余+10分钟(180翻回0) */
@@ -484,6 +490,7 @@ abstract class BaseReadAloudService : BaseService(),
         chapterToStop = 0
         postEvent(EventBus.READ_ALOUD_CHAPTER, chapterToStop)
         doDs()
+        ServiceFloatingCapsuleManager.sync(applicationContext)
     }
 
     /**
@@ -498,6 +505,7 @@ abstract class BaseReadAloudService : BaseService(),
         }
         postEvent(EventBus.READ_ALOUD_CHAPTER, chapterToStop)
         upReadAloudNotification()
+        ServiceFloatingCapsuleManager.sync(applicationContext)
     }
 
     /**
@@ -514,6 +522,7 @@ abstract class BaseReadAloudService : BaseService(),
                 if (!pause) {
                     if (timeMinute >= 0) {
                         timeMinute--
+                        ServiceFloatingCapsuleManager.sync(applicationContext)
                     }
                     if (timeMinute == 0) {
                         ReadAloud.stop(this@BaseReadAloudService)
@@ -797,6 +806,7 @@ abstract class BaseReadAloudService : BaseService(),
         if (auto && chapterToStop > 0) {
             chapterToStop--
             postEvent(EventBus.READ_ALOUD_CHAPTER, chapterToStop)
+            ServiceFloatingCapsuleManager.sync(applicationContext)
             if (chapterToStop == 0) {
                 ReadAloud.stop(this)
                 return

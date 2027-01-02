@@ -145,6 +145,7 @@ class AudioPlayService : BaseService(),
         initBroadcastReceiver()
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
         doDs()
+        ServiceFloatingCapsuleManager.sync(applicationContext)
         execute {
             ImageLoader
                 .loadBitmap(this@AudioPlayService, AudioPlay.book?.getDisplayCover())
@@ -192,6 +193,7 @@ class AudioPlayService : BaseService(),
                     AudioPlay.upReadTime()
                     AudioPlay.status = Status.STOP
                     postEvent(EventBus.AUDIO_STATE, Status.STOP)
+                    ServiceFloatingCapsuleManager.sync(applicationContext)
                 }
 
                 IntentAction.pause -> pause()
@@ -225,6 +227,8 @@ class AudioPlayService : BaseService(),
             wifiLock?.release()
         }
         isRun = false
+        pause = true
+        ServiceFloatingCapsuleManager.sync(applicationContext)
         AudioPlay.upReadTime()
         abandonFocus()
         exoPlayer.release()
@@ -248,6 +252,7 @@ class AudioPlayService : BaseService(),
             wakeLock.acquire()
             wifiLock?.acquire()
         }
+        ServiceFloatingCapsuleManager.sync(applicationContext)
         upAudioPlayNotification()
         if (!requestFocus()) {
             AudioPlay.upReadTime()
@@ -299,6 +304,7 @@ class AudioPlayService : BaseService(),
             AudioPlay.status = Status.PAUSE
             postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
             upAudioPlayNotification()
+            ServiceFloatingCapsuleManager.sync(applicationContext)
         } catch (e: Exception) {
             e.printOnDebug()
         }
@@ -335,6 +341,7 @@ class AudioPlayService : BaseService(),
             AudioPlay.status = Status.PLAY
             postEvent(EventBus.AUDIO_STATE, Status.PLAY)
             upAudioPlayNotification()
+            ServiceFloatingCapsuleManager.sync(applicationContext)
         } catch (e: Exception) {
             e.printOnDebug()
             stopSelf()
@@ -431,6 +438,12 @@ class AudioPlayService : BaseService(),
             }
         }
         upAudioPlayNotification()
+        ServiceFloatingCapsuleManager.sync(applicationContext)
+    }
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+        super.onIsPlayingChanged(isPlaying)
+        ServiceFloatingCapsuleManager.sync(applicationContext)
     }
 
     private fun upMediaMetadata() {
@@ -480,6 +493,7 @@ class AudioPlayService : BaseService(),
         chapterToStop = 0
         postEvent(EventBus.AUDIO_CHAPTER, chapterToStop)
         doDs()
+        ServiceFloatingCapsuleManager.sync(applicationContext)
     }
 
     /** 定时+: 集数停止生效时+1集; 空闲时按上次停止模式起步(集数模式起1集); 其余+10分钟(180翻回0) */
@@ -501,6 +515,7 @@ class AudioPlayService : BaseService(),
         chapterToStop = 0
         postEvent(EventBus.AUDIO_CHAPTER, chapterToStop)
         doDs()
+        ServiceFloatingCapsuleManager.sync(applicationContext)
     }
 
     /**
@@ -515,6 +530,7 @@ class AudioPlayService : BaseService(),
         }
         postEvent(EventBus.AUDIO_CHAPTER, chapterToStop)
         upAudioPlayNotification()
+        ServiceFloatingCapsuleManager.sync(applicationContext)
     }
 
     /**
@@ -530,6 +546,7 @@ class AudioPlayService : BaseService(),
                 if (!pause) {
                     if (timeMinute >= 0) {
                         timeMinute--
+                        ServiceFloatingCapsuleManager.sync(applicationContext)
                     }
                     if (timeMinute == 0) {
                         AudioPlay.stop()
