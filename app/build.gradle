@@ -35,8 +35,13 @@ try {
     // Fallback to 0 when git is unavailable in the Gradle environment
 }
 
+def wamrSourceDir = providers.gradleProperty('WAMR_SOURCE_DIR')
+        .orElse(providers.environmentVariable('WAMR_SOURCE_DIR'))
+        .orElse(file('../wasm-micro-runtime').absolutePath)
+
 android {
     compileSdk = rootProject.ext.compile_sdk_version
+    ndkVersion = '28.2.13676358'
     namespace = 'io.legado.app'
     kotlin {
         jvmToolchain {
@@ -83,7 +88,7 @@ android {
             cmake {
                 arguments '-DANDROID_PLATFORM=26',
                         '-DWAMR_BUILD_PLATFORM=android',
-                        "-DWAMR_SOURCE_DIR=${providers.gradleProperty('WAMR_SOURCE_DIR').orElse(file('../wasm-micro-runtime').absolutePath).get()}"
+                        "-DWAMR_SOURCE_DIR=${wamrSourceDir.get()}"
                 targets 'legado_wasm'
             }
         }
@@ -182,8 +187,6 @@ androidComponents {
     }
 }
 
-def wamrSourceDir = providers.gradleProperty('WAMR_SOURCE_DIR')
-        .orElse(file('../wasm-micro-runtime').absolutePath)
 def hostWasmBuildDir = layout.buildDirectory.dir('wasm-host').get().asFile
 def nativeWasmSourceDir = file('src/main/cpp').absolutePath
 def androidSdkRoot = System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
@@ -327,7 +330,6 @@ dependencies {
     implementation(project(path: ':shared'))
 
     //JS rhino
-    // WebAssembly interpreter for book-source JS extensions (no native/JNI artifacts)
 
     //网络
     implementation(libs.okhttp)
