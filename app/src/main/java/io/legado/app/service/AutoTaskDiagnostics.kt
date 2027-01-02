@@ -13,16 +13,20 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 internal object AutoTaskDiagnostics {
     private val queue = AutoTaskDiagnosticQueue()
+    private val folder = AutoTaskDiagnosticPolicy.Folder()
     private val started = AtomicBoolean()
     private val journal by lazy {
         // Exactly the directory already included by both About -> Save logs entry points.
         AutoTaskDiagnosticJournal(File(appCtx.externalCache, "logs"))
     }
 
+    @Synchronized
     fun record(serviceId: String, event: String, details: String) {
         runCatching {
-            val line = AutoTaskDiagnosticJournal.format(serviceId, event, details, System.currentTimeMillis())
-            queue.offer(line)
+            val now = System.currentTimeMillis()
+            folder.accept(AutoTaskDiagnosticPolicy.Entry(serviceId, event, details, now)).forEach { item ->
+                queue.offer(AutoTaskDiagnosticJournal.format(item.serviceId, item.event, item.details, item.at))
+            }
             if (started.compareAndSet(false, true)) {
                 try {
                     Thread(::writeLoop, "AutoTaskDiagnostics").apply { isDaemon = true }.start()
@@ -44,8 +48,13 @@ internal object AutoTaskDiagnostics {
             }
             val saved = runCatching { journal.append(line) }.getOrDefault(false)
             runCatching {
-                AppLog.put(if (saved) line else "$line journalWriteFailed=true")
+                val event = EVENT_PATTERN.find(line)?.groupValues?.get(1).orEmpty()
+                if (AutoTaskDiagnosticPolicy.publishToAppLog(event)) {
+                    AppLog.put(if (saved) line else "$line journalWriteFailed=true")
+                }
             }
         }
     }
+
+    private val EVENT_PATTERN = Regex("(?:^|\\s)event=([^\\s]+)")
 }
