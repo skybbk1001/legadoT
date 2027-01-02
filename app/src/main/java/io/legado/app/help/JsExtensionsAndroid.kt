@@ -22,6 +22,8 @@ import io.legado.app.help.http.CookieStore
 import io.legado.app.help.http.TaskCookieContext
 import io.legado.app.help.http.SSLHelper
 import io.legado.app.help.http.StrResponse
+import io.legado.app.help.wasm.WasmJsApi
+import io.legado.app.model.jsRequestResource
 import io.legado.app.help.source.SourceVerificationHelp
 import io.legado.app.help.source.getSourceType
 import io.legado.app.model.Debug
@@ -87,6 +89,16 @@ import kotlin.coroutines.EmptyCoroutineContext
 interface JsExtensionsAndroid : JsExtensionsDelegate, JsEncodeUtilsAndroid {
 
     fun getSource(): BaseSource?
+
+    /** Restricted WASM entry point for book-source algorithms. */
+    @Keep
+    fun getWasm(): WasmJsApi = context.jsRequestResource(WASM_RESOURCE_KEY) {
+        WasmJsApi(
+            cacheRoot = appCtx.externalCache,
+            context = context,
+            resolveFile = ::getFile,
+        )
+    }
 
     private val context: CoroutineContext
         get() = rhinoContext.coroutineContext ?: EmptyCoroutineContext
@@ -1099,3 +1111,5 @@ interface JsExtensionsAndroid : JsExtensionsDelegate, JsEncodeUtilsAndroid {
     }
 
 }
+
+private val WASM_RESOURCE_KEY = Any()

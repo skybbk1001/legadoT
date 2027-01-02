@@ -1,5 +1,6 @@
 package com.script.rhino
 
+import java.io.Closeable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
@@ -16,6 +17,21 @@ val rhinoContext: RhinoContext
 
 val rhinoContextOrNull: RhinoContext?
     get() = Context.getCurrentContext() as? RhinoContext
+
+/** Request-owned native resources are closed when the outermost script evaluation exits. */
+interface RhinoRequestResourceOwner {
+    fun closeRhinoRequestResources()
+}
+
+/** Close request-owned resources attached to this script context, if any. */
+internal fun closeRhinoRequestResources(context: CoroutineContext?) {
+    context?.fold(Unit) { _, element ->
+        (element as? RhinoRequestResourceOwner)?.let { owner ->
+            runCatching { owner.closeRhinoRequestResources() }
+        }
+        Unit
+    }
+}
 
 @Suppress("LEAKED_IN_PLACE_LAMBDA", "WRONG_INVOCATION_KIND")
 @OptIn(ExperimentalContracts::class)

@@ -1,5 +1,5 @@
 name: Setup Android Build Environment
-description: Checkout htmlunit forks, set up JDK 21 and Gradle, and build/cache htmlunit-core-js
+description: Set up JDK, Android NDK, pinned WAMR, and HtmlUnit build dependencies
 
 inputs:
   rhino-fork-repo:
@@ -67,6 +67,28 @@ runs:
 
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@v5
+
+    - name: Set up Android SDK
+      uses: android-actions/setup-android@v3
+
+    - name: Install pinned NDK and CMake
+      shell: bash
+      run: sdkmanager "ndk;28.2.13676358" "cmake;3.22.1"
+
+    - name: Cache pinned WAMR source
+      id: cache-wamr
+      uses: actions/cache@v4
+      with:
+        path: wasm-micro-runtime
+        key: wamr-2.4.6-0fa421193212b3fb45c7f59ec53662cc2851fcc7
+
+    - name: Ensure exact WAMR source revision
+      shell: bash
+      run: |
+        set -euo pipefail
+        source_env="$(bash app/src/main/cpp/ensure-wamr.sh)"
+        eval "${source_env}"
+        echo "WAMR_SOURCE_DIR=${WAMR_SOURCE_DIR}" >> "$GITHUB_ENV"
 
     - name: Ensure gradlew is executable
       shell: bash

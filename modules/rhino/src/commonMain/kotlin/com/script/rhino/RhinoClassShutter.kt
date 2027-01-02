@@ -45,6 +45,11 @@ import java.util.Collections
  */
 object RhinoClassShutter : ClassShutter {
 
+    private val wasmClassesVisibleToScripts = setOf(
+        "io.legado.app.help.wasm.WasmJsApi",
+        "io.legado.app.help.wasm.WasmJsModule",
+    )
+
     private val protectedClassNamesMatcher by lazy {
         listOf(
             "java.lang.Class",
@@ -106,6 +111,8 @@ object RhinoClassShutter : ClassShutter {
             "org.mozilla",
             "sun",
             "libcore",
+            // Allow only the two deliberately exposed facades below; block implementation/JNI types.
+            "io.legado.app.help.wasm",
         ).let { ClassNameMatcher(it) }
     }
 
@@ -160,7 +167,7 @@ object RhinoClassShutter : ClassShutter {
                 return false
             }
         }
-        return true
+        return visibleToScripts(clazz.name)
     }
 
     fun wrapJavaClass(scope: VarScope, javaClass: Class<*>): Scriptable {
@@ -174,6 +181,9 @@ object RhinoClassShutter : ClassShutter {
     }
 
     override fun visibleToScripts(fullClassName: String): Boolean {
+        if (fullClassName.startsWith("io.legado.app.help.wasm.")) {
+            return fullClassName in wasmClassesVisibleToScripts
+        }
         return !protectedClassNamesMatcher.match(fullClassName)
     }
 

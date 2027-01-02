@@ -19,7 +19,7 @@ static def releaseTime() {
 }
 
 def name = "legado"
-def version = providers.gradleProperty("APP_VERSION_NAME").orNull ?: ("3." + releaseTime())
+def appVersion = providers.gradleProperty("APP_VERSION_NAME").orNull ?: ("3." + releaseTime())
 def gitCommits = 0
 try {
     // providers.exec 是配置缓存安全的外部进程 API;旧 'git...'.execute() 在配置期起进程,
@@ -63,9 +63,9 @@ android {
         minSdk 26
         targetSdk 36
         versionCode 20000 + gitCommits
-        versionName version
+        versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        project.ext.set("archivesBaseName", name + "_" + version)
+        project.ext.set("archivesBaseName", name + "_" + appVersion)
 
         buildConfigField "String", "Cronet_Version", "\"$CronetVersion\""
         buildConfigField "String", "Cronet_Main_Version", "\"$CronetMainVersion\""
@@ -77,6 +77,14 @@ android {
                         "room.expandProjection": "true",
                         "room.schemaLocation"  : "$projectDir/schemas".toString()
                 ]
+            }
+        }
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_PLATFORM=26',
+                        '-DWAMR_BUILD_PLATFORM=android',
+                        "-DWAMR_SOURCE_DIR=${providers.gradleProperty('WAMR_SOURCE_DIR').orElse(file('../wasm-micro-runtime').absolutePath).get()}"
+                targets 'legado_wasm'
             }
         }
     }
@@ -145,6 +153,12 @@ android {
         }
     }
 
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
     sourceSets {
         // Adds exported schema location as test app assets.
         androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
@@ -165,6 +179,60 @@ androidComponents {
         variant.outputs.forEach { output ->
             output.versionCode.set(2100000000)
         }
+    }
+}
+
+def wamrSourceDir = providers.gradleProperty('WAMR_SOURCE_DIR')
+        .orElse(file('../wasm-micro-runtime').absolutePath)
+def hostWasmBuildDir = layout.buildDirectory.dir('wasm-host').get().asFile
+def nativeWasmSourceDir = file('src/main/cpp').absolutePath
+def androidSdkRoot = System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+if (!androidSdkRoot) {
+    def localProperties = rootProject.file('local.properties')
+    if (localProperties.isFile()) {
+        def sdkLine = localProperties.readLines().find { it.startsWith('sdk.dir=') }
+        if (sdkLine) androidSdkRoot = sdkLine.substring('sdk.dir='.length()).replace('\\:', ':')
+    }
+}
+if (!androidSdkRoot) throw new GradleException('ANDROID_HOME, ANDROID_SDK_ROOT, or local.properties sdk.dir is required for WAMR host tests')
+def androidCmake = new File(androidSdkRoot, 'cmake/3.22.1/bin/cmake').absolutePath
+
+tasks.register('ensureWamrSource', Exec) {
+    group = 'build setup'
+    description = 'Checks out the exact WAMR source revision required by the JNI runtime.'
+    environment 'WAMR_SOURCE_DIR', wamrSourceDir.get()
+    commandLine 'bash', file('src/main/cpp/ensure-wamr.sh').absolutePath
+}
+
+tasks.register('configureHostWasm', Exec) {
+    group = 'verification'
+    description = 'Configures the pinned WAMR host JNI library used by JVM tests.'
+    dependsOn tasks.named('ensureWamrSource')
+    environment 'WAMR_SOURCE_DIR', wamrSourceDir.get()
+    commandLine androidCmake, '-S', nativeWasmSourceDir,
+            '-B', hostWasmBuildDir.absolutePath,
+            "-DWAMR_SOURCE_DIR=${wamrSourceDir.get()}",
+            "-DJAVA_HOME=${System.getProperty('java.home')}",
+            '-DWAMR_BUILD_PLATFORM=linux',
+            '-DCMAKE_BUILD_TYPE=Release'
+}
+
+tasks.register('buildHostWasm', Exec) {
+    group = 'verification'
+    description = 'Builds the host JNI library used by the JVM WASM tests.'
+    dependsOn tasks.named('configureHostWasm')
+    commandLine androidCmake, '--build', hostWasmBuildDir.absolutePath,
+            '--target', 'legado_wasm', '--parallel'
+}
+
+tasks.withType(Test).configureEach {
+    dependsOn tasks.named('buildHostWasm')
+    systemProperty 'legado.wasm.native.library', new File(hostWasmBuildDir, 'liblegado_wasm.so').absolutePath
+}
+
+tasks.configureEach { task ->
+    if (task.name.startsWith('configureCMake') || task.name.startsWith('buildCMake')) {
+        task.dependsOn tasks.named('ensureWamrSource')
     }
 }
 
@@ -259,6 +327,7 @@ dependencies {
     implementation(project(path: ':shared'))
 
     //JS rhino
+    // WebAssembly interpreter for book-source JS extensions (no native/JNI artifacts)
 
     //网络
     implementation(libs.okhttp)

@@ -37,7 +37,6 @@ desugar = "2.1.5"
 
 mcpSdk = "0.14.0"
 ktor = "3.4.3"
-
 #kotlinxSerialization = "1.8.0"
 swiperefreshlayout = "1.2.0"
 collection = "1.5.0"

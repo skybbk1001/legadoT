@@ -3,6 +3,7 @@ package com.script.rhino
 import com.script.CompiledScript
 import com.script.ScriptException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import org.htmlunit.corejs.javascript.Context
 import org.htmlunit.corejs.javascript.ContinuationPending
@@ -27,7 +28,10 @@ internal class RhinoCompiledScript(
         val cx = Context.enter() as RhinoContext
         val previousCoroutineContext = cx.coroutineContext
         val previousAllowScriptRun = cx.allowScriptRun
-        if (coroutineContext != null && coroutineContext[Job] != null) {
+        val ownsTopLevelEvaluation = cx.recursiveCount == 0
+        if (coroutineContext != null &&
+            (coroutineContext[Job] != null || ownsTopLevelEvaluation)
+        ) {
             cx.coroutineContext = coroutineContext
         }
         cx.allowScriptRun = true
@@ -40,6 +44,9 @@ internal class RhinoCompiledScript(
         } catch (re: RhinoException) {
             throw RhinoScriptEngine.createScriptException(re, source, sourceName)
         } finally {
+            if (ownsTopLevelEvaluation) {
+                closeRhinoRequestResources(cx.coroutineContext)
+            }
             cx.coroutineContext = previousCoroutineContext
             // 内置库可能由正在执行的规则首次读取，返回时保留外层执行状态。
             cx.allowScriptRun = previousAllowScriptRun
@@ -52,6 +59,12 @@ internal class RhinoCompiledScript(
     override suspend fun evalSuspend(scope: VarScope): Any? {
         val cx = Context.enter() as RhinoContext
         Context.exit()
+        val ownsTopLevelEvaluation = cx.recursiveCount == 0
+        val previousCoroutineContext = cx.coroutineContext
+        val evaluationCoroutineContext = currentCoroutineContext()
+        if (evaluationCoroutineContext[Job] != null || ownsTopLevelEvaluation) {
+            cx.coroutineContext = evaluationCoroutineContext
+        }
         var ret: Any?
         withContext(RhinoContextElement(cx)) {
             cx.allowScriptRun = true
@@ -82,6 +95,8 @@ internal class RhinoCompiledScript(
             } finally {
                 cx.allowScriptRun = false
                 cx.recursiveCount--
+                if (ownsTopLevelEvaluation) closeRhinoRequestResources(cx.coroutineContext)
+                cx.coroutineContext = previousCoroutineContext
             }
         }
         return RhinoScriptEngine.unwrapReturnValue(ret)

@@ -372,6 +372,55 @@ java.readTxtFile(path: String): String
 java.deleteFile(path: String)
 ```
 
+- WebAssembly（实验性）
+
+  书源 JS 可通过 WAMR Fast Interpreter 调用受限 WASM 导出。WASM 代码不提供 WASI、文件/网络/环境变量或 Java 宿主导入；仅能通过下面的数值和线性内存 API 交换数据。模块实例和内存按 JS 请求隔离，请求结束会自动关闭，`close()` 可提前释放。
+
+```js
+// 下载到应用受控缓存路径，然后加载
+var wasmPath = java.downloadFile("https://example.com/algorithm.wasm");
+var wasmModule = java.wasm.load(wasmPath);
+var result = wasmModule.callI32("add", 20, 22); // WASM export: (i32, i32) -> i32
+
+// 也可从小型内联模块加载：loadBase64(base64) / loadBytes(byteArray)
+var binary = java.base64DecodeToByteArray(base64Text);
+var inlineModule = java.wasm.loadBytes(binary);
+
+var sum64 = wasmModule.callI64("add64", "9007199254740997", "2"); // 返回十进制字符串
+var f = wasmModule.callF64("calc", 1.25, 2.0);
+wasmModule.callVoid("reset");
+var exports = wasmModule.exports();
+var byteCount = wasmModule.memorySize();
+wasmModule.writeUtf8(256, "hello");
+var text = wasmModule.readUtf8(256, 5);
+var out = wasmModule.callString("transform", "书源输入");
+var json = wasmModule.callJson("transform_json", { query: "book" });
+wasmModule.close();
+```
+
+  低层方法为 `callI32/callI64/callF32/callF64/callVoid(name, ...args)`；参数与导出函数的 WASM 类型必须完全匹配，单次最多 16 个参数。JS Number 可精确表示的整数可传给 I32；I64 参数推荐传十进制字符串，I64 返回值始终是十进制字符串，避免 JavaScript 53 位精度丢失。`readBytes(offset,length)`、`writeBytes(offset,bytes)`、`readUtf8(offset,length)`、`writeUtf8(offset,text)` 均对线性内存做越界检查。`exports()` 只返回函数导出名。
+
+  高层字节 ABI：模块导出 `alloc(i32)->i32`、`dealloc(i32)->void` 和业务函数 `(inputPtr:i32,inputLen:i32)->i64`；业务返回值按位打包为 `((outputPtr as u32) << 32) | (outputLen as u32)`。SDK 分配/写入输入、调用业务函数、校验并读取输出，最后在 `finally` 调用 `dealloc(inputPtr)`；若输出指针不同于输入指针，也会调用 `dealloc(outputPtr)`。输入/输出最多 8 MiB，模块必须保证返回的 ptr/len 落在当前线性内存范围内。`callBytes` 返回 ByteArray；`callString` 使用严格 UTF-8；`callJson` 传入/返回 JSON。
+
+  Rust (`wasm32-unknown-unknown`) 可实现同一 ABI；示例使用线性内存中的固定缓冲区，实际算法应自行检查容量并管理 allocator：
+
+```rust
+use core::ptr;
+#[no_mangle] pub extern "C" fn alloc(_len: i32) -> i32 { 1024 }
+#[no_mangle] pub extern "C" fn dealloc(_ptr: i32) {}
+#[no_mangle] pub unsafe extern "C" fn echo_pair(ptr_in: i32, len: i32) -> i64 {
+    let out = 4096i32;
+    ptr::copy((ptr_in as u32 as usize) as *const u8, out as *mut u8, len as usize);
+    ((out as u64) << 32 | len as u32 as u64) as i64
+}
+```
+
+```sh
+rustc --target wasm32-unknown-unknown --crate-type cdylib -C opt-level=z -C panic=abort echo.rs -o echo.wasm
+```
+
+  沙箱限制：WASM 二进制最大 4 MiB；最多一个非共享 32-bit memory，最大 128 页（8 MiB，包含 `memory.grow`）；最多一个 table 且必须声明不超过 4096 项的最大值；native stack 96 KiB、WAMR host-managed heap 0；每次默认最多 50,000,000 条指令且墙钟超时 2 秒。模块不能含 imports、start section、WASI 或隐式初始化导出；超时/取消会终止该实例并使其不可复用。每个 JS 请求最多加载 16 个实例，同时全进程最多保留 16 个 native 实例（按单实例 8 MiB 上限，限制最坏线性内存总量为 128 MiB）；native 端以输入内容 SHA-256 + 长度缓存最多 8 个已解析模块、总 binary 16 MiB，实例和线性内存不会共享。仅加载可信任来源的算法模块，并自行校验远程 WASM 的来源/哈希。
+
 ### [js加解密类](https://github.com/skybbk1001/legadoT/blob/master/shared/src/commonMain/kotlin/io/legado/app/help/JsEncodeUtils.kt) 部分函数
 
 > 规则中可直接使用 `CryptoJS`（如 `CryptoJS.MD5(...)`），也可按下方方法使用 `java.*` 加解密函数。

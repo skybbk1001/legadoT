@@ -6,6 +6,7 @@ local.properties
 build/
 /captures
 .externalNativeBuild
+**/.cxx/
 /release
 /tmp
 /docs
@@ -24,3 +25,4 @@ CONTEXT.md
 .claude/
 /review-screenshots/
 /tools/
+/wasm-micro-runtime/

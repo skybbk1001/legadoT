@@ -5,6 +5,7 @@ import com.script.CompiledScript
 import com.script.ScriptBindings
 import com.script.ScriptException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import org.htmlunit.corejs.javascript.Callable
 import org.htmlunit.corejs.javascript.ConsString
@@ -66,7 +67,10 @@ object RhinoScriptEngine {
         val sourceName = registerSource(js)
         val cx = Context.enter() as RhinoContext
         val previousCoroutineContext = cx.coroutineContext
-        if (coroutineContext != null && coroutineContext[Job] != null) {
+        val ownsTopLevelEvaluation = cx.recursiveCount == 0
+        if (coroutineContext != null &&
+            (coroutineContext[Job] != null || ownsTopLevelEvaluation)
+        ) {
             cx.coroutineContext = coroutineContext
         }
         cx.allowScriptRun = true
@@ -80,6 +84,7 @@ object RhinoScriptEngine {
         } catch (var14: IOException) {
             throw ScriptException(var14)
         } finally {
+            if (ownsTopLevelEvaluation) closeRhinoRequestResources(cx.coroutineContext)
             cx.coroutineContext = previousCoroutineContext
             cx.allowScriptRun = false
             cx.recursiveCount--
@@ -111,6 +116,12 @@ object RhinoScriptEngine {
         val sourceName = registerSource(source)
         val cx = Context.enter() as RhinoContext
         Context.exit()
+        val ownsTopLevelEvaluation = cx.recursiveCount == 0
+        val previousCoroutineContext = cx.coroutineContext
+        val evaluationCoroutineContext = currentCoroutineContext()
+        if (evaluationCoroutineContext[Job] != null || ownsTopLevelEvaluation) {
+            cx.coroutineContext = evaluationCoroutineContext
+        }
         var ret: Any?
         withContext(RhinoContextElement(cx)) {
             cx.allowScriptRun = true
@@ -142,6 +153,8 @@ object RhinoScriptEngine {
             } finally {
                 cx.allowScriptRun = false
                 cx.recursiveCount--
+                if (ownsTopLevelEvaluation) closeRhinoRequestResources(cx.coroutineContext)
+                cx.coroutineContext = previousCoroutineContext
             }
         }
         return unwrapReturnValue(ret)

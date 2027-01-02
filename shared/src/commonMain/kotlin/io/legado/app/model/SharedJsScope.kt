@@ -5,15 +5,18 @@ import com.google.gson.reflect.TypeToken
 import com.script.ScriptBindings
 import com.script.rhino.CompiledLibrary
 import com.script.rhino.RhinoScriptEngine
+import com.script.rhino.RhinoRequestResourceOwner
+import com.script.rhino.rhinoContextOrNull
 import io.legado.app.data.entities.SourceContract
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.utils.GSON
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.isJsonObject
-import kotlinx.coroutines.withContext
+import java.io.Closeable
 import java.io.FileNotFoundException
 import java.lang.ref.WeakReference
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -30,10 +33,76 @@ internal class JsLibraryRequest(private val source: SourceContract) : AbstractCo
     }
 }
 
+/** Native handles are owned by one business request or by the outermost standalone Rhino eval. */
+private class JsRequestResourceContext :
+    AbstractCoroutineContextElement(Key), RhinoRequestResourceOwner, Closeable {
+    companion object Key : CoroutineContext.Key<JsRequestResourceContext>
+
+    private val resources = LinkedHashMap<Any, Closeable>()
+    private var closed = false
+    @Volatile
+    var closeAtRhinoEvalExit = false
+
+    @Synchronized
+    fun <T : Closeable> getOrCreate(key: Any, factory: () -> T): T {
+        check(!closed) { "JavaScript request resources are already closed" }
+        @Suppress("UNCHECKED_CAST")
+        return (resources[key] as? T) ?: factory().also { resources[key] = it }
+    }
+
+    override fun closeRhinoRequestResources() {
+        if (closeAtRhinoEvalExit) close()
+    }
+
+    @Synchronized
+    override fun close() {
+        if (closed) return
+        closed = true
+        val toClose = resources.values.toList().asReversed()
+        resources.clear()
+        var failure: Exception? = null
+        for (resource in toClose) {
+            try {
+                resource.close()
+            } catch (e: Exception) {
+                if (failure == null) failure = e else failure.addSuppressed(e)
+            }
+        }
+        failure?.let { throw it }
+    }
+}
+
+/** Return a handle that is deterministically closed at the current script/request boundary. */
+fun <T : Closeable> CoroutineContext.jsRequestResource(key: Any, factory: () -> T): T {
+    val fromContext = this[JsRequestResourceContext]
+        ?: rhinoContextOrNull?.coroutineContext?.get(JsRequestResourceContext)
+    if (fromContext != null) return fromContext.getOrCreate(key, factory)
+
+    val cx = rhinoContextOrNull
+        ?: error("Request-scoped resources require an active Rhino evaluation")
+    val resources = synchronized(cx) {
+        cx.coroutineContext?.get(JsRequestResourceContext) ?: JsRequestResourceContext().also {
+            it.closeAtRhinoEvalExit = true
+            cx.coroutineContext = (cx.coroutineContext ?: this) + it
+        }
+    }
+    return resources.getOrCreate(key, factory)
+}
+
 /** 每个业务入口都覆盖父请求，包括同一书源的嵌套请求。 */
 suspend fun <T> withJsLibraryRequest(source: SourceContract?, block: suspend () -> T): T {
-    if (source == null || source.jsLib.isNullOrBlank()) return block()
-    return withContext(JsLibraryRequest(source)) { block() }
+    if (source == null) return block()
+    val resources = JsRequestResourceContext()
+    return try {
+        val requestContext: CoroutineContext = if (source.jsLib.isNullOrBlank()) {
+            resources
+        } else {
+            JsLibraryRequest(source) + resources
+        }
+        withContext(requestContext) { block() }
+    } finally {
+        resources.close()
+    }
 }
 
 /** 独立使用的解析器也有自己的生命周期，不把状态挂在书源或线程上。 */
